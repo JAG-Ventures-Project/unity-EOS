@@ -9,7 +9,7 @@ namespace EOS.Lobby
     /// </summary>
     internal sealed class LobbyNotificationListener : IDisposable
     {
-        private const ulong InvalidNotificationId = Epic.OnlineServices.Common.InvalidNotificationid;
+        private const ulong InvalidNotificationId = Epic.OnlineServices.Common.INVALID_NOTIFICATIONID;
 
         private readonly LobbyInterface _lobbyHandle;
         private readonly LobbySessionState _state;
@@ -43,7 +43,7 @@ namespace EOS.Lobby
             if (_inviteNotificationId != InvalidNotificationId) return;
 
             var options = new AddNotifyLobbyInviteReceivedOptions();
-            _inviteNotificationId = _lobbyHandle.AddNotifyLobbyInviteReceived(options, this, OnLobbyInviteReceivedCallback);
+            _inviteNotificationId = _lobbyHandle.AddNotifyLobbyInviteReceived(ref options, this, OnLobbyInviteReceivedCallback);
         }
 
         public void UnsubscribeFromInviteNotifications()
@@ -59,14 +59,17 @@ namespace EOS.Lobby
         {
             UnsubscribeFromSessionNotifications();
 
+            var memberStatusOptions = new AddNotifyLobbyMemberStatusReceivedOptions();
             _memberStatusNotificationId = _lobbyHandle.AddNotifyLobbyMemberStatusReceived(
-                new AddNotifyLobbyMemberStatusReceivedOptions(), this, OnMemberStatusChanged);
+            ref memberStatusOptions, this, OnMemberStatusChanged);
 
+            var lobbyUpdateOptions = new AddNotifyLobbyUpdateReceivedOptions();
             _lobbyUpdateNotificationId = _lobbyHandle.AddNotifyLobbyUpdateReceived(
-                new AddNotifyLobbyUpdateReceivedOptions(), this, OnLobbyUpdateReceived);
+            ref lobbyUpdateOptions, this, OnLobbyUpdateReceived);
 
+            var memberUpdateOptions = new AddNotifyLobbyMemberUpdateReceivedOptions();
             _memberUpdateNotificationId = _lobbyHandle.AddNotifyLobbyMemberUpdateReceived(
-                new AddNotifyLobbyMemberUpdateReceivedOptions(), this, OnLobbyMemberUpdateReceived);
+            ref memberUpdateOptions, this, OnLobbyMemberUpdateReceived);
         }
 
         public void UnsubscribeFromSessionNotifications()
@@ -90,52 +93,54 @@ namespace EOS.Lobby
             }
         }
 
-        private static void OnLobbyInviteReceivedCallback(LobbyInviteReceivedCallbackInfo data)
+        private static void OnLobbyInviteReceivedCallback(ref LobbyInviteReceivedCallbackInfo data)
         {
             var listener = data.ClientData as LobbyNotificationListener;
             if (listener == null || string.IsNullOrEmpty(data.InviteId)) return;
 
             var copyOptions = new CopyLobbyDetailsHandleByInviteIdOptions { InviteId = data.InviteId };
-            Result result = listener._lobbyHandle.CopyLobbyDetailsHandleByInviteId(copyOptions, out LobbyDetails detailsHandle);
+            Result result = listener._lobbyHandle.CopyLobbyDetailsHandleByInviteId(ref copyOptions, out LobbyDetails detailsHandle);
             if (result != Result.Success || detailsHandle == null) return;
 
-            detailsHandle.CopyInfo(new LobbyDetailsCopyInfoOptions(), out LobbyDetailsInfo info);
+            var copyInfoOptions = new LobbyDetailsCopyInfoOptions();
+            detailsHandle.CopyInfo(ref copyInfoOptions, out LobbyDetailsInfo? info);
 
             LobbySessionState.TryReadAttribute(detailsHandle, LobbyManager.JoinCodeKey, out string joinCode);
             LobbySessionState.TryReadAttribute(detailsHandle, LobbyManager.HostAddressKey, out string hostAddress);
             LobbySessionState.TryReadAttribute(detailsHandle, LobbyManager.HostNameKey, out string hostName);
 
-            if (string.IsNullOrEmpty(hostName) && info?.LobbyOwnerUserId != null)
+                ProductUserId ownerId = info.HasValue ? info.Value.LobbyOwnerUserId : null;
+            if (string.IsNullOrEmpty(hostName) && ownerId != null)
             {
-                LobbySessionState.TryReadMemberAttribute(detailsHandle, info.LobbyOwnerUserId, LobbyManager.DisplayNameKey, out hostName);
+                LobbySessionState.TryReadMemberAttribute(detailsHandle, ownerId, LobbyManager.DisplayNameKey, out hostName);
             }
 
-            if (string.IsNullOrEmpty(hostName) && info?.LobbyOwnerUserId != null)
-            {
-                string externalName = LobbyManager.ExternalDisplayNameResolver?.Invoke(info.LobbyOwnerUserId.ToString());
-                if (!string.IsNullOrEmpty(externalName))
+                if (string.IsNullOrEmpty(hostName) && ownerId != null)
                 {
-                    hostName = externalName;
+                    string externalName = LobbyManager.ExternalDisplayNameResolver?.Invoke(ownerId.ToString());
+                    if (!string.IsNullOrEmpty(externalName))
+                    {
+                        hostName = externalName;
+                    }
                 }
-            }
 
             var callbackData = new LobbyInviteCallbackData
             {
                 InviteId = data.InviteId,
-                LobbyId = info?.LobbyId,
-                InviterUserId = info?.LobbyOwnerUserId,
+                LobbyId = info.HasValue ? (string)info.Value.LobbyId : null,
+                InviterUserId = ownerId,
                 InviterDisplayName = hostName,
                 JoinCode = joinCode,
                 HostAddress = hostAddress,
-                AvailableSlots = info?.AvailableSlots ?? 0,
-                MaxMembers = info?.MaxMembers ?? 0
+                AvailableSlots = info.HasValue ? info.Value.AvailableSlots : 0,
+                MaxMembers = info.HasValue ? info.Value.MaxMembers : 0
             };
 
             detailsHandle.Release();
             listener.OnInviteReceived?.Invoke(callbackData);
         }
 
-        private static void OnLobbyMemberUpdateReceived(LobbyMemberUpdateReceivedCallbackInfo data)
+        private static void OnLobbyMemberUpdateReceived(ref LobbyMemberUpdateReceivedCallbackInfo data)
         {
             var listener = data.ClientData as LobbyNotificationListener;
             if (listener == null || string.IsNullOrEmpty(data.LobbyId) || data.LobbyId != listener._state.CurrentLobbyId)
@@ -145,7 +150,7 @@ namespace EOS.Lobby
             listener.OnLobbyUpdated?.Invoke();
         }
 
-        private static void OnLobbyUpdateReceived(LobbyUpdateReceivedCallbackInfo data)
+        private static void OnLobbyUpdateReceived(ref LobbyUpdateReceivedCallbackInfo data)
         {
             var listener = data.ClientData as LobbyNotificationListener;
             if (listener == null || string.IsNullOrEmpty(data.LobbyId) || data.LobbyId != listener._state.CurrentLobbyId)
@@ -203,7 +208,7 @@ namespace EOS.Lobby
             listener.OnLobbyUpdated?.Invoke();
         }
 
-        private static void OnMemberStatusChanged(LobbyMemberStatusReceivedCallbackInfo data)
+        private static void OnMemberStatusChanged(ref LobbyMemberStatusReceivedCallbackInfo data)
         {
             var listener = data.ClientData as LobbyNotificationListener;
             if (listener == null || string.IsNullOrEmpty(data.LobbyId) || data.LobbyId != listener._state.CurrentLobbyId)
@@ -233,6 +238,14 @@ namespace EOS.Lobby
                 case LobbyMemberStatus.Left:
                 case LobbyMemberStatus.Disconnected:
                 case LobbyMemberStatus.Kicked:
+                    if (!listener._state.IsLobbyOwner &&
+                        (listener._state.HasGameStarted || listener._state.IsAutoRejoining) &&
+                        data.TargetUserId != null &&
+                        string.Equals(data.TargetUserId.ToString(), listener._state.CurrentHostAddress, StringComparison.OrdinalIgnoreCase))
+                    {
+                        listener.OnUnexpectedLeft?.Invoke("The host disconnected from the match.");
+                        return;
+                    }
                     listener._attributes.UpdateAndCheckReadyStatus();
                     listener.OnPlayerLeft?.Invoke(data.TargetUserId);
                     break;

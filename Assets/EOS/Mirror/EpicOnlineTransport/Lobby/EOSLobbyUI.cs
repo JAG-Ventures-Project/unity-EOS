@@ -57,7 +57,7 @@ public class EOSLobbyUI : EOSLobby
 
 #if MIRROR
         NetworkManager netManager = GetComponent<NetworkManager>();
-        netManager.networkAddress = attributes.Find((x) => x.Data.Key == hostAddressKey).Data.Value.AsUtf8;
+        netManager.networkAddress = attributes.Find((x) => x.Data.HasValue && x.Data.Value.Key == hostAddressKey).Data.Value.Value.AsUtf8;
         netManager.StartClient();
 #endif
     }
@@ -129,7 +129,7 @@ public class EOSLobbyUI : EOSLobby
         //create lobby button
         if (GUILayout.Button("Create Lobby"))
         {
-            CreateLobby(4, LobbyPermissionLevel.Publicadvertised, false, new AttributeData[] { new AttributeData { Key = AttributeKeys[0], Value = lobbyName }, });
+            CreateLobby(4, LobbyPermissionLevel.Publicadvertised, false, new AttributeData[] { new AttributeData { Key = AttributeKeys[0], Value = (Epic.OnlineServices.Utf8String)lobbyName }, });
         }
 
         lobbyName = GUILayout.TextField(lobbyName, 40, GUILayout.Width(200));
@@ -170,16 +170,20 @@ public class EOSLobbyUI : EOSLobby
         foreach (LobbyDetails lobby in foundLobbies)
         {
             //get lobby name
-            Attribute lobbyNameAttribute = new Attribute();
-            lobby.CopyAttributeByKey(new LobbyDetailsCopyAttributeByKeyOptions { AttrKey = AttributeKeys[0] }, out lobbyNameAttribute);
+            var copyAttrOptions = new LobbyDetailsCopyAttributeByKeyOptions { AttrKey = AttributeKeys[0] };
+            lobby.CopyAttributeByKey(ref copyAttrOptions, out Attribute? lobbyNameAttribute);
+            string displayLobbyName = lobbyNameAttribute.HasValue && lobbyNameAttribute.Value.Data.HasValue
+                ? (string)lobbyNameAttribute.Value.Data.Value.Value.AsUtf8 ?? string.Empty
+                : string.Empty;
 
             //draw the lobby result
             GUILayout.BeginHorizontal(GUILayout.Width(400), GUILayout.MaxWidth(400));
             //draw lobby name
-            GUILayout.Label(lobbyNameAttribute.Data.Value.AsUtf8.Length > 30 ? lobbyNameAttribute.Data.Value.AsUtf8.Substring(0, 27).Trim() + "..." : lobbyNameAttribute.Data.Value.AsUtf8, GUILayout.Width(175));
+            GUILayout.Label(displayLobbyName.Length > 30 ? displayLobbyName.Substring(0, 27).Trim() + "..." : displayLobbyName, GUILayout.Width(175));
             GUILayout.Space(75);
             //draw player count
-            GUILayout.Label(lobby.GetMemberCount(new LobbyDetailsGetMemberCountOptions { }).ToString());
+            var memberCountOptions = new LobbyDetailsGetMemberCountOptions();
+            GUILayout.Label(lobby.GetMemberCount(ref memberCountOptions).ToString());
             GUILayout.Space(75);
 
             //draw join button
@@ -195,10 +199,12 @@ public class EOSLobbyUI : EOSLobby
     private void DrawLobbyMenu()
     {
         //draws the lobby name
-        GUILayout.Label("Name: " + lobbyData.Find((x) => x.Data.Key == AttributeKeys[0]).Data.Value.AsUtf8);
+        Attribute foundNameAttr = lobbyData.Find((x) => x.Data.HasValue && x.Data.Value.Key == AttributeKeys[0]);
+        GUILayout.Label("Name: " + (foundNameAttr.Data.HasValue ? (string)foundNameAttr.Data.Value.Value.AsUtf8 : string.Empty));
 
         //draws players
-        for (int i = 0; i < ConnectedLobbyDetails.GetMemberCount(new LobbyDetailsGetMemberCountOptions { }); i++)
+        var memberCountOptions = new LobbyDetailsGetMemberCountOptions();
+        for (int i = 0; i < ConnectedLobbyDetails.GetMemberCount(ref memberCountOptions); i++)
         {
             GUILayout.Label("Player " + i);
         }

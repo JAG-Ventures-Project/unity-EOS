@@ -277,6 +277,7 @@ namespace EOS.Friends
         {
             _actionExecutor.OnActionExecuted += RefreshBadgeAndVisibleList;
             _friendsService.OnFriendsListUpdated += RefreshBadgeAndVisibleList;
+            _friendsService.OnFriendAvatarLoaded += HandleFriendAvatarLoaded;
             _lobbyInviteService.OnInviteReceived += HandleLobbyInviteReceived;
             _lobbyInviteService.OnInviteRemoved += HandleLobbyInviteRemoved;
         }
@@ -285,6 +286,7 @@ namespace EOS.Friends
         {
             _actionExecutor.OnActionExecuted -= RefreshBadgeAndVisibleList;
             _friendsService.OnFriendsListUpdated -= RefreshBadgeAndVisibleList;
+            _friendsService.OnFriendAvatarLoaded -= HandleFriendAvatarLoaded;
 
             _lobbyInviteService.OnInviteReceived -= HandleLobbyInviteReceived;
             _lobbyInviteService.OnInviteRemoved -= HandleLobbyInviteRemoved;
@@ -379,10 +381,16 @@ namespace EOS.Friends
         private void HandleLobbyInviteReceived(LobbyInviteModel invite) => RefreshBadgeAndNotificationsTab();
         private void HandleLobbyInviteRemoved(string inviteId) => RefreshBadgeAndNotificationsTab();
 
+        private void HandleFriendAvatarLoaded(string platformUserId, Texture2D avatar)
+        {
+            _friendsListView.UpdateFriendAvatar(platformUserId, avatar);
+            _headerView.UpdateLocalAvatar();
+        }
+
         private void RefreshBadgeAndVisibleList()
         {
             UpdateNotificationBadge();
-            _searchPresenter.PopulateTab(_currentTab, _currentFriendsFilter);
+            _searchPresenter.PopulateTab(_currentTab, _currentFriendsFilter, resetScroll: false);
         }
 
         private void RefreshBadgeAndNotificationsTab()
@@ -390,7 +398,7 @@ namespace EOS.Friends
             UpdateNotificationBadge();
             if (_currentTab == FriendsTabType.Notifications)
             {
-                _searchPresenter.PopulateTab(_currentTab, _currentFriendsFilter);
+                _searchPresenter.PopulateTab(_currentTab, _currentFriendsFilter, resetScroll: false);
             }
         }
 

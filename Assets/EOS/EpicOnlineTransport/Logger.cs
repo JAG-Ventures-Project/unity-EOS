@@ -2,12 +2,16 @@ using Epic.OnlineServices.Logging;
 using System;
 using UnityEngine;
 
-namespace EpicTransport {
-    public static class Logger {
+namespace EpicTransport
+{
+    public static class Logger
+    {
 
-        public static void EpicDebugLog(LogMessage message) {
+        public static void EpicDebugLog(ref LogMessage message)
+        {
 #if UNITY_EDITOR
-            switch (message.Level) {
+            switch (message.Level)
+            {
                 case LogLevel.Error:
                     Debug.LogError($"[EOS SDK] [{message.Category}] {message.Message}");
                     break;

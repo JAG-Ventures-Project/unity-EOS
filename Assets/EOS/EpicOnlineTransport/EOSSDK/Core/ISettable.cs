@@ -1,9 +1,12 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
+using System;
+
 namespace Epic.OnlineServices
 {
-	public interface ISettable
+	internal interface ISettable<T> : IDisposable
+		where T : struct
 	{
-		void Set(object other);
+		void Set(ref T other);
 	}
 }

@@ -74,9 +74,10 @@ namespace EOS.Lobby
                 PermissionLevel = LobbyPermissionLevel.Publicadvertised,
                 PresenceEnabled = true,
                 AllowInvites = true,
+                DisableHostMigration = true,
                 BucketId = BucketId
             };
-            _lobbyHandle.CreateLobby(createOptions, onComplete, HandleCreateLobbyCallback);
+            _lobbyHandle.CreateLobby(ref createOptions, onComplete, HandleCreateLobbyCallback);
         }
 
         public void CheckAndCleanOrphanLobbyOnLogin(Action onComplete = null)
@@ -112,12 +113,12 @@ namespace EOS.Lobby
                 if (isOwner)
                 {
                     var destroyOptions = new DestroyLobbyOptions { LobbyId = orphanLobbyId, LocalUserId = _state.LocalProductUserId };
-                    _lobbyHandle.DestroyLobby(destroyOptions, onComplete, HandleDirectDestroyOrphanCallback);
+                    _lobbyHandle.DestroyLobby(ref destroyOptions, onComplete, HandleDirectDestroyOrphanCallback);
                 }
                 else
                 {
                     var leaveOptions = new LeaveLobbyOptions { LobbyId = orphanLobbyId, LocalUserId = _state.LocalProductUserId };
-                    _lobbyHandle.LeaveLobby(leaveOptions, onComplete, HandleDirectLeaveOrphanCallback);
+                    _lobbyHandle.LeaveLobby(ref leaveOptions, onComplete, HandleDirectLeaveOrphanCallback);
                 }
             }
             catch (Exception ex)
@@ -129,7 +130,7 @@ namespace EOS.Lobby
             }
         }
 
-        private void HandleDirectDestroyOrphanCallback(DestroyLobbyCallbackInfo data)
+        private void HandleDirectDestroyOrphanCallback(ref DestroyLobbyCallbackInfo data)
         {
             _state.IsCleaningOrphan = false;
             var onComplete = data.ClientData as Action;
@@ -138,7 +139,7 @@ namespace EOS.Lobby
             onComplete?.Invoke();
         }
 
-        private void HandleDirectLeaveOrphanCallback(LeaveLobbyCallbackInfo data)
+        private void HandleDirectLeaveOrphanCallback(ref LeaveLobbyCallbackInfo data)
         {
             _state.IsCleaningOrphan = false;
             var onComplete = data.ClientData as Action;
@@ -147,7 +148,7 @@ namespace EOS.Lobby
             onComplete?.Invoke();
         }
 
-        private void HandleCreateLobbyCallback(CreateLobbyCallbackInfo data)
+        private void HandleCreateLobbyCallback(ref CreateLobbyCallbackInfo data)
         {
             var onComplete = data.ClientData as Action<bool, string>;
 
@@ -189,31 +190,36 @@ namespace EOS.Lobby
             _state.LocalProductUserId = ConnectManager.Instance?.LocalProductUserId;
             string formattedCode = joinCode.Trim().ToUpperInvariant();
 
-            Result result = _lobbyHandle.CreateLobbySearch(new CreateLobbySearchOptions { MaxResults = 50 }, out LobbySearch searchHandle);
+            var searchOptions = new CreateLobbySearchOptions { MaxResults = 50 };
+            Result result = _lobbyHandle.CreateLobbySearch(ref searchOptions, out LobbySearch searchHandle);
             if (result != Result.Success)
             {
                 _completeOperation(onComplete, false, $"CreateLobbySearch failed: {result}");
                 return;
             }
 
-            searchHandle.SetParameter(new LobbySearchSetParameterOptions
+            var bucketParam = new LobbySearchSetParameterOptions
             {
                 Parameter = new AttributeData { Key = "bucket", Value = BucketId },
                 ComparisonOp = ComparisonOp.Equal
-            });
-            searchHandle.SetParameter(new LobbySearchSetParameterOptions
+            };
+            searchHandle.SetParameter(ref bucketParam);
+
+            var joinCodeParam = new LobbySearchSetParameterOptions
             {
                 Parameter = new AttributeData { Key = LobbyManager.JoinCodeKey, Value = formattedCode },
                 ComparisonOp = ComparisonOp.Equal
-            });
+            };
+            searchHandle.SetParameter(ref joinCodeParam);
 
+            var findOptions = new LobbySearchFindOptions { LocalUserId = _state.LocalProductUserId };
             searchHandle.Find(
-                new LobbySearchFindOptions { LocalUserId = _state.LocalProductUserId },
+                ref findOptions,
                 (searchHandle, onComplete, formattedCode),
                 HandleFindLobbiesCallback);
         }
 
-        private void HandleFindLobbiesCallback(LobbySearchFindCallbackInfo data)
+        private void HandleFindLobbiesCallback(ref LobbySearchFindCallbackInfo data)
         {
             var (searchHandle, onComplete, joinCode) = ((LobbySearch, Action<bool, string>, string))data.ClientData;
             if (data.ResultCode != Result.Success)
@@ -223,14 +229,16 @@ namespace EOS.Lobby
                 return;
             }
 
-            if (searchHandle.GetSearchResultCount(new LobbySearchGetSearchResultCountOptions()) == 0)
+            var countOptions = new LobbySearchGetSearchResultCountOptions();
+            if (searchHandle.GetSearchResultCount(ref countOptions) == 0)
             {
                 searchHandle.Release();
                 _completeOperation(onComplete, false, "Lobby not found. Please verify the room code.");
                 return;
             }
 
-            Result copyResult = searchHandle.CopySearchResultByIndex(new LobbySearchCopySearchResultByIndexOptions { LobbyIndex = 0 }, out LobbyDetails detailsHandle);
+            var copyResultOptions = new LobbySearchCopySearchResultByIndexOptions { LobbyIndex = 0 };
+            Result copyResult = searchHandle.CopySearchResultByIndex(ref copyResultOptions, out LobbyDetails detailsHandle);
             searchHandle.Release();
             if (copyResult != Result.Success)
             {
@@ -247,8 +255,9 @@ namespace EOS.Lobby
             _state.LocalProductUserId = ConnectManager.Instance?.LocalProductUserId;
             Assert.IsNotNull(_state.LocalProductUserId, "[LobbyManager] LocalProductUserId must not be null.");
 
+            var copyInviteOptions = new CopyLobbyDetailsHandleByInviteIdOptions { InviteId = inviteId };
             Result result = _lobbyHandle.CopyLobbyDetailsHandleByInviteId(
-                new CopyLobbyDetailsHandleByInviteIdOptions { InviteId = inviteId },
+                ref copyInviteOptions,
                 out LobbyDetails detailsHandle);
 
             if (result != Result.Success || detailsHandle == null)
@@ -257,9 +266,10 @@ namespace EOS.Lobby
                 return;
             }
 
-            if (detailsHandle.CopyInfo(new LobbyDetailsCopyInfoOptions(), out LobbyDetailsInfo info) == Result.Success &&
-                info != null &&
-                info.AvailableSlots == 0)
+            var copyInfoOptions = new LobbyDetailsCopyInfoOptions();
+            if (detailsHandle.CopyInfo(ref copyInfoOptions, out LobbyDetailsInfo? info) == Result.Success &&
+                info.HasValue &&
+                info.Value.AvailableSlots == 0)
             {
                 detailsHandle.Release();
                 _completeOperation(onComplete, false, "Lobby is full.");
@@ -285,21 +295,25 @@ namespace EOS.Lobby
                 return;
             }
 
-            Result result = _lobbyHandle.CreateLobbySearch(new CreateLobbySearchOptions { MaxResults = 1 }, out LobbySearch searchHandle);
+            var searchOptions = new CreateLobbySearchOptions { MaxResults = 1 };
+            Result result = _lobbyHandle.CreateLobbySearch(ref searchOptions, out LobbySearch searchHandle);
             if (result != Result.Success || searchHandle == null)
             {
                 onComplete.Invoke(result, null);
                 return;
             }
 
-            searchHandle.SetLobbyId(new LobbySearchSetLobbyIdOptions { LobbyId = lobbyId });
+            var setLobbyIdOptions = new LobbySearchSetLobbyIdOptions { LobbyId = lobbyId };
+            searchHandle.SetLobbyId(ref setLobbyIdOptions);
+
+            var findOptions = new LobbySearchFindOptions { LocalUserId = _state.LocalProductUserId };
             searchHandle.Find(
-                new LobbySearchFindOptions { LocalUserId = _state.LocalProductUserId },
+                ref findOptions,
                 (searchHandle, onComplete),
                 HandleFindLobbyByIdCallback);
         }
 
-        private void HandleFindLobbyByIdCallback(LobbySearchFindCallbackInfo data)
+        private void HandleFindLobbyByIdCallback(ref LobbySearchFindCallbackInfo data)
         {
             var (searchHandle, onComplete) = ((LobbySearch, Action<Result, LobbyDetails>))data.ClientData;
             if (data.ResultCode != Result.Success)
@@ -309,14 +323,16 @@ namespace EOS.Lobby
                 return;
             }
 
-            if (searchHandle.GetSearchResultCount(new LobbySearchGetSearchResultCountOptions()) == 0)
+            var countOptions = new LobbySearchGetSearchResultCountOptions();
+            if (searchHandle.GetSearchResultCount(ref countOptions) == 0)
             {
                 searchHandle.Release();
                 onComplete?.Invoke(Result.NotFound, null);
                 return;
             }
 
-            Result copyResult = searchHandle.CopySearchResultByIndex(new LobbySearchCopySearchResultByIndexOptions { LobbyIndex = 0 }, out LobbyDetails detailsHandle);
+            var copyResultOptions = new LobbySearchCopySearchResultByIndexOptions { LobbyIndex = 0 };
+            Result copyResult = searchHandle.CopySearchResultByIndex(ref copyResultOptions, out LobbyDetails detailsHandle);
             searchHandle.Release();
             onComplete?.Invoke(copyResult, copyResult == Result.Success ? detailsHandle : null);
         }
@@ -358,10 +374,10 @@ namespace EOS.Lobby
                 LocalUserId = _state.LocalProductUserId,
                 PresenceEnabled = true
             };
-            _lobbyHandle.JoinLobby(joinOptions, (onComplete, joinCode, hostAddress, detailsHandle, matchAlreadyStarted, isAutoRejoin), HandleJoinLobbyCallback);
+            _lobbyHandle.JoinLobby(ref joinOptions, (onComplete, joinCode, hostAddress, detailsHandle, matchAlreadyStarted, isAutoRejoin), HandleJoinLobbyCallback);
         }
 
-        private void HandleJoinLobbyCallback(JoinLobbyCallbackInfo data)
+        private void HandleJoinLobbyCallback(ref JoinLobbyCallbackInfo data)
         {
             var (onComplete, joinCode, hostAddress, detailsHandle, matchAlreadyStarted, isAutoRejoin) =
                 ((Action<bool, string>, string, string, LobbyDetails, bool, bool))data.ClientData;
@@ -457,10 +473,10 @@ namespace EOS.Lobby
                 LocalUserId = _state.LocalProductUserId,
                 TargetUserId = targetUserId
             };
-            _lobbyHandle.SendInvite(options, onComplete, HandleSendInviteCallback);
+            _lobbyHandle.SendInvite(ref options, onComplete, HandleSendInviteCallback);
         }
 
-        private void HandleSendInviteCallback(SendInviteCallbackInfo data)
+        private void HandleSendInviteCallback(ref SendInviteCallbackInfo data)
         {
             var onComplete = data.ClientData as Action<bool, string>;
             if (data.ResultCode != Result.Success)
@@ -482,10 +498,10 @@ namespace EOS.Lobby
                 InviteId = inviteId,
                 LocalUserId = _state.LocalProductUserId
             };
-            _lobbyHandle.RejectInvite(options, onComplete, HandleRejectInviteCallback);
+            _lobbyHandle.RejectInvite(ref options, onComplete, HandleRejectInviteCallback);
         }
 
-        private void HandleRejectInviteCallback(RejectInviteCallbackInfo data)
+        private void HandleRejectInviteCallback(ref RejectInviteCallbackInfo data)
         {
             var onComplete = data.ClientData as Action<bool, string>;
             if (data.ResultCode != Result.Success && data.ResultCode != Result.NotFound)
@@ -508,12 +524,12 @@ namespace EOS.Lobby
             if (_state.IsLobbyOwner)
             {
                 var destroyOptions = new DestroyLobbyOptions { LobbyId = _state.CurrentLobbyId, LocalUserId = _state.LocalProductUserId };
-                _lobbyHandle.DestroyLobby(destroyOptions, (onComplete, notifyLeft), HandleDestroyLobbyCallback);
+                _lobbyHandle.DestroyLobby(ref destroyOptions, (onComplete, notifyLeft), HandleDestroyLobbyCallback);
             }
             else
             {
                 var leaveOptions = new LeaveLobbyOptions { LobbyId = _state.CurrentLobbyId, LocalUserId = _state.LocalProductUserId };
-                _lobbyHandle.LeaveLobby(leaveOptions, (onComplete, notifyLeft), HandleLeaveLobbyCallback);
+                _lobbyHandle.LeaveLobby(ref leaveOptions, (onComplete, notifyLeft), HandleLeaveLobbyCallback);
             }
         }
 
@@ -528,10 +544,10 @@ namespace EOS.Lobby
             }
 
             var leaveOptions = new LeaveLobbyOptions { LobbyId = lobbyId, LocalUserId = _state.LocalProductUserId };
-            _lobbyHandle.LeaveLobby(leaveOptions, onComplete, HandleLeaveLobbyByIdCallback);
+            _lobbyHandle.LeaveLobby(ref leaveOptions, onComplete, HandleLeaveLobbyByIdCallback);
         }
 
-        private static void HandleLeaveLobbyByIdCallback(LeaveLobbyCallbackInfo data)
+        private static void HandleLeaveLobbyByIdCallback(ref LeaveLobbyCallbackInfo data)
         {
             (data.ClientData as Action)?.Invoke();
         }
@@ -547,10 +563,10 @@ namespace EOS.Lobby
                 LocalUserId = _state.LocalProductUserId,
                 TargetUserId = targetUserId
             };
-            _lobbyHandle.KickMember(kickOptions, (onComplete, targetUserId), HandleKickMemberCallback);
+            _lobbyHandle.KickMember(ref kickOptions, (onComplete, targetUserId), HandleKickMemberCallback);
         }
 
-        private void HandleKickMemberCallback(KickMemberCallbackInfo data)
+        private void HandleKickMemberCallback(ref KickMemberCallbackInfo data)
         {
             var (onComplete, targetUserId) = ((Action<bool, string>, ProductUserId))data.ClientData;
             if (data.ResultCode != Result.Success)
@@ -563,13 +579,13 @@ namespace EOS.Lobby
             _completeOperation(onComplete, true, null);
         }
 
-        private void HandleDestroyLobbyCallback(DestroyLobbyCallbackInfo data)
+        private void HandleDestroyLobbyCallback(ref DestroyLobbyCallbackInfo data)
         {
             var (onComplete, notifyLeft) = ((Action<bool>, bool))data.ClientData;
             CompleteLeaveOrDestroy(onComplete, notifyLeft, data.ResultCode, "DestroyLobby");
         }
 
-        private void HandleLeaveLobbyCallback(LeaveLobbyCallbackInfo data)
+        private void HandleLeaveLobbyCallback(ref LeaveLobbyCallbackInfo data)
         {
             var (onComplete, notifyLeft) = ((Action<bool>, bool))data.ClientData;
             CompleteLeaveOrDestroy(onComplete, notifyLeft, data.ResultCode, "LeaveLobby");

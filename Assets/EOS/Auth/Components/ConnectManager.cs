@@ -95,57 +95,95 @@ namespace EOS.Auth
 
                 UserLoginInfo = credentialType == ExternalCredentialType.DeviceidAccessToken
                     ? new UserLoginInfo { DisplayName = displayName }
-                    : null
+                    : (UserLoginInfo?)null
             };
 
-            _connectInterface.Login(loginOptions, null, (loginCb) =>
-            {
-                if (loginCb.ResultCode == Result.Success)
-                {
-                    LocalProductUserId = loginCb.LocalUserId;
-                    Debug.Log($"[ConnectManager] {credentialType} connect login success! PUID: {LocalProductUserId}");
-                    OnLoginSuccess?.Invoke(LocalProductUserId);
-                    CompleteOperation(onComplete, true);
-                }
-                else if (loginCb.ResultCode == Result.InvalidUser)
-                {
-                    Debug.Log($"[ConnectManager] First time login with {credentialType}: Creating new EOS user with ContinuanceToken...");
-                    CreateNewConnectUser(loginCb.ContinuanceToken, onComplete);
-                }
-                else
-                {
-                    CompleteOperation(onComplete, false, $"Connect Login failed: {loginCb.ResultCode}");
-                }
-            });
-
+            _connectInterface.Login(ref loginOptions, (credentialType, onComplete), HandleConnectLoginCallback);
         }
+
+        private void HandleConnectLoginCallback(ref LoginCallbackInfo loginCb)
+        {
+            var (credentialType, onComplete) = ((ExternalCredentialType, Action<bool, string>))loginCb.ClientData;
+            if (loginCb.ResultCode == Result.Success)
+            {
+                LocalProductUserId = loginCb.LocalUserId;
+                Debug.Log($"[ConnectManager] {credentialType} connect login success! PUID: {LocalProductUserId}");
+                OnLoginSuccess?.Invoke(LocalProductUserId);
+                CompleteOperation(onComplete, true);
+            }
+            else if (loginCb.ResultCode == Result.InvalidUser)
+            {
+                Debug.Log($"[ConnectManager] First time login with {credentialType}: Creating new EOS user with ContinuanceToken...");
+                CreateNewConnectUser(loginCb.ContinuanceToken, onComplete);
+            }
+            else
+            {
+                CompleteOperation(onComplete, false, $"Connect Login failed: {loginCb.ResultCode}");
+            }
+        }
+
         private void CreateNewConnectUser(ContinuanceToken continuanceToken, Action<bool, string> onComplete)
         {
             var createUserOptions = new CreateUserOptions
             {
                 ContinuanceToken = continuanceToken
             };
-            _connectInterface.CreateUser(createUserOptions, null, (createCb) =>
-            {
-                if (createCb.ResultCode == Result.Success)
-                {
-                    LocalProductUserId = createCb.LocalUserId;
-                    Debug.Log($"[ConnectManager] Created new EOS user! PUID: {LocalProductUserId}");
-                    OnLoginSuccess?.Invoke(LocalProductUserId);
-                    CompleteOperation(onComplete, true);
-                }
-                else
-                {
-                    CompleteOperation(onComplete, false, $"CreateUser failed: {createCb.ResultCode}");
-                }
-            });
+            _connectInterface.CreateUser(ref createUserOptions, onComplete, HandleCreateUserCallback);
         }
 
-        public void ResetSession()
+        private void HandleCreateUserCallback(ref CreateUserCallbackInfo createCb)
+        {
+            var onComplete = createCb.ClientData as Action<bool, string>;
+            if (createCb.ResultCode == Result.Success)
+            {
+                LocalProductUserId = createCb.LocalUserId;
+                Debug.Log($"[ConnectManager] Created new EOS user! PUID: {LocalProductUserId}");
+                OnLoginSuccess?.Invoke(LocalProductUserId);
+                CompleteOperation(onComplete, true);
+            }
+            else
+            {
+                CompleteOperation(onComplete, false, $"CreateUser failed: {createCb.ResultCode}");
+            }
+        }
+
+        /// <summary>
+        /// Signs the local ProductUserId out of EOS Connect using ConnectInterface.Logout (EOS SDK 1.20+).
+        /// </summary>
+        public void Logout(Action<bool, string> onComplete = null)
         {
             CancelSteamTicket();
+
+            ProductUserId userToLogout = LocalProductUserId;
+            if (_connectInterface == null || userToLogout == null || !userToLogout.IsValid())
+            {
+                LocalProductUserId = null;
+                onComplete?.Invoke(true, null);
+                return;
+            }
+
+            var logoutOptions = new LogoutOptions
+            {
+                LocalUserId = userToLogout
+            };
+            _connectInterface.Logout(ref logoutOptions, onComplete, HandleConnectLogoutCallback);
+        }
+
+        private void HandleConnectLogoutCallback(ref LogoutCallbackInfo data)
+        {
+            var onComplete = data.ClientData as Action<bool, string>;
             LocalProductUserId = null;
-            Debug.Log("[ConnectManager] Connect session reset.");
+
+            if (data.ResultCode == Result.Success)
+            {
+                Debug.Log("[ConnectManager] Connect logout succeeded.");
+                CompleteOperation(onComplete, true);
+            }
+            else
+            {
+                Debug.LogWarning($"[ConnectManager] Connect logout returned: {data.ResultCode}");
+                CompleteOperation(onComplete, false, $"Connect Logout failed: {data.ResultCode}");
+            }
         }
 
         #endregion

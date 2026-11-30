@@ -318,14 +318,14 @@ namespace EOS.Test.Analytics
                 {
                     // Query NAT
                     var natOptions = new GetNATTypeOptions();
-                    if (p2p.GetNATType(natOptions, out NATType nat) == Result.Success)
+                    if (p2p.GetNATType(ref natOptions, out NATType nat) == Result.Success)
                     {
                         _cachedNatType = nat.ToString();
                     }
 
                     // Query Packet Queues
                     var queueOptions = new GetPacketQueueInfoOptions();
-                    if (p2p.GetPacketQueueInfo(queueOptions, out PacketQueueInfo queueInfo) == Result.Success)
+                    if (p2p.GetPacketQueueInfo(ref queueOptions, out PacketQueueInfo queueInfo) == Result.Success)
                     {
                         _incomingQueuedPackets = queueInfo.IncomingPacketQueueCurrentPacketCount;
                         _outgoingQueuedPackets = queueInfo.OutgoingPacketQueueCurrentPacketCount;

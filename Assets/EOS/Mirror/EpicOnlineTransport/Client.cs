@@ -67,15 +67,15 @@ namespace EpicTransport
 
                 Task connectedCompleteTask = connectedComplete.Task;
 
-                    if (await Task.WhenAny(connectedCompleteTask, Task.Delay(ConnectionTimeout, cancelToken.Token)) != connectedCompleteTask)
+                if (await Task.WhenAny(connectedCompleteTask, Task.Delay(ConnectionTimeout, cancelToken.Token)) != connectedCompleteTask)
+                {
+                    OnConnected -= SetConnectedComplete;
+                    if (!isDisposed && !cancelToken.IsCancellationRequested && !Connected)
                     {
-                        OnConnected -= SetConnectedComplete;
-                        if (!isDisposed && !cancelToken.IsCancellationRequested && !Connected)
-                        {
-                            Debug.LogError($"[EosTransport/Client] Connection to host {host} timed out after {ConnectionTimeout.TotalSeconds:F0}s. Please verify the host is currently running and the Product User ID is correct.");
-                            OnConnectionFailed(hostProductId);
-                        }
+                        Debug.LogError($"[EosTransport/Client] Connection to host {host} timed out after {ConnectionTimeout.TotalSeconds:F0}s. Please verify the host is currently running and the Product User ID is correct.");
+                        OnConnectionFailed(hostProductId);
                     }
+                }
 
                 OnConnected -= SetConnectedComplete;
             }
@@ -149,20 +149,20 @@ namespace EpicTransport
 
         protected override bool IsTransportSocket(SocketId remoteSocketId, ProductUserId remoteId)
         {
-            if (remoteSocketId == null || socketId == null) return false;
+            if (string.IsNullOrEmpty(remoteSocketId.SocketName) || string.IsNullOrEmpty(socketId.SocketName)) return false;
             return string.Equals(remoteSocketId.SocketName, socketId.SocketName, StringComparison.OrdinalIgnoreCase);
         }
 
-        protected override void OnNewConnection(OnIncomingConnectionRequestInfo result)
+        protected override void OnNewConnection(ref OnIncomingConnectionRequestInfo result)
         {
             // Ignore incoming requests on sockets that do not belong to this Mirror client (e.g., EOSFriendSignalChannel)
-            if (result.SocketId == null || socketId == null || !string.Equals(result.SocketId.SocketName, socketId.SocketName, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
+                if (!result.SocketId.HasValue || string.IsNullOrEmpty(socketId.SocketName) || !string.Equals(result.SocketId.Value.SocketName, socketId.SocketName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
 
 #if UNITY_EDITOR
-            Debug.Log($"[EosTransport/Client] OnIncomingConnectionRequest from {result.RemoteUserId} on socket {result.SocketId?.SocketName}");
+            Debug.Log($"[EosTransport/Client] OnIncomingConnectionRequest from {result.RemoteUserId} on socket {result.SocketId.Value.SocketName}");
 #endif
 
             if (ignoreAllMessages)
@@ -171,24 +171,24 @@ namespace EpicTransport
                 return;
             }
 
-            if (deadSockets.Contains(result.SocketId.SocketName))
-            {
-                Debug.LogError("Received incoming connection request from dead socket");
-                return;
-            }
+                if (deadSockets.Contains(result.SocketId.Value.SocketName))
+                {
+                    Debug.LogError("Received incoming connection request from dead socket");
+                    return;
+                }
 
             if (hostProductId == result.RemoteUserId)
             {
                 var p2p = EOSSDKComponent.GetP2PInterface();
                 if (p2p != null)
                 {
-                    Result res = p2p.AcceptConnection(
-                        new AcceptConnectionOptions()
-                        {
-                            LocalUserId = EOSSDKComponent.LocalUserProductId,
-                            RemoteUserId = result.RemoteUserId,
-                            SocketId = result.SocketId
-                        });
+                    var acceptOptions = new AcceptConnectionOptions
+                    {
+                        LocalUserId = EOSSDKComponent.LocalUserProductId,
+                        RemoteUserId = result.RemoteUserId,
+                        SocketId = result.SocketId
+                    };
+                    Result res = p2p.AcceptConnection(ref acceptOptions);
 #if UNITY_EDITOR
                     Debug.Log($"[EosTransport/Client] AcceptConnection from host {result.RemoteUserId} result: {res}");
 #endif

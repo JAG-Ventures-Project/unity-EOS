@@ -125,140 +125,156 @@ namespace EOS.Auth
                 ScopeFlags = AuthScopeFlags.BasicProfile | AuthScopeFlags.FriendsList | AuthScopeFlags.Presence
             };
 
-            _authInterface.Login(loginOptions, null, (LoginCallbackInfo loginCallbackInfo) =>
+            _authInterface.Login(ref loginOptions, (credentialType, fallbackToAccountPortal, onComplete), HandleAuthLoginCallback);
+        }
+
+        private void HandleAuthLoginCallback(ref LoginCallbackInfo loginCallbackInfo)
+        {
+            var (credentialType, fallbackToAccountPortal, onComplete) =
+                ((LoginCredentialType, bool, Action<bool, string>))loginCallbackInfo.ClientData;
+
+            if (loginCallbackInfo.ResultCode == Result.Success)
             {
-                if (loginCallbackInfo.ResultCode == Result.Success)
-                {
-                    _epicId = loginCallbackInfo.LocalUserId;
-                    Debug.Log($"<color=green>[AuthManager] {credentialType} Login Success! EpicAccountId: {_epicId}</color>");
-                    CompleteOperation(onComplete, true);
-                }
-                else if (!Common.IsOperationComplete(loginCallbackInfo.ResultCode))
-                {
-                    // If the code gets here, the operation is retrying and is not yet complete.
-                    return;
-                }
-                else if (credentialType == LoginCredentialType.PersistentAuth && fallbackToAccountPortal)
-                {
-                    Debug.LogWarning($"[AuthManager] PersistentAuth failed ({loginCallbackInfo.ResultCode}). Falling back to AccountPortal...");
-                    PerformLogin(LoginCredentialType.AccountPortal, null, false, onComplete);
-                }
-                else
-                {
-                    string error = $"[AuthManager] {credentialType} Login Failed: {loginCallbackInfo.ResultCode}";
-                    CompleteOperation(onComplete, false, error);
-                }
-            });
+            _epicId = loginCallbackInfo.LocalUserId;
+            Debug.Log($"<color=green>[AuthManager] {credentialType} Login Success! EpicAccountId: {_epicId}</color>");
+            CompleteOperation(onComplete, true);
+        }
+            else if (!Common.IsOperationComplete(loginCallbackInfo.ResultCode))
+            {
+                // Operation is retrying and is not yet complete.
+                return;
+            }
+            else if (credentialType == LoginCredentialType.PersistentAuth && fallbackToAccountPortal)
+            {
+                Debug.LogWarning($"[AuthManager] PersistentAuth failed ({loginCallbackInfo.ResultCode}). Falling back to AccountPortal...");
+                PerformLogin(LoginCredentialType.AccountPortal, null, false, onComplete);
+    }
+            else
+            {
+                string error = $"[AuthManager] {credentialType} Login Failed: {loginCallbackInfo.ResultCode}";
+    CompleteOperation(onComplete, false, error);
+}
         }
 
         public void DeletePersistentAuth(Action<bool, string> onComplete = null)
-        {
-            // even though the documentaion says use "LogoutOptions" we used "DeletePersistentAuthOptions" to Delete the stored token from the OS keychain
-            // https://dev.epicgames.com/docs/api-ref/functions/eos-auth-delete-persistent-auth
-            var deleteOptions = new DeletePersistentAuthOptions();
-            _authInterface.DeletePersistentAuth(deleteOptions, null, (DeletePersistentAuthCallbackInfo callbackInfo) =>
-            {
-                bool success = callbackInfo.ResultCode == Result.Success;
-                if (!success)
-                {
-                    Debug.LogWarning($"[AuthManager] DeletePersistentAuth failed: {callbackInfo.ResultCode}");
-                }
-                else
-                {
-                    Debug.Log("[AuthManager] Persistent Auth credentials successfully deleted.");
-                }
-                CompleteOperation(onComplete, success, success ? null : callbackInfo.ResultCode.ToString());
-            });
+{
+    // even though the documentaion says use "LogoutOptions" we used "DeletePersistentAuthOptions" to Delete the stored token from the OS keychain
+    // https://dev.epicgames.com/docs/api-ref/functions/eos-auth-delete-persistent-auth
+    var deleteOptions = new DeletePersistentAuthOptions();
+    _authInterface.DeletePersistentAuth(ref deleteOptions, onComplete, HandleDeletePersistentAuthCallback);
+}
+
+private void HandleDeletePersistentAuthCallback(ref DeletePersistentAuthCallbackInfo callbackInfo)
+{
+    var onComplete = callbackInfo.ClientData as Action<bool, string>;
+    bool success = callbackInfo.ResultCode == Result.Success;
+    if (!success)
+    {
+    Debug.LogWarning($"[AuthManager] DeletePersistentAuth failed: {callbackInfo.ResultCode}");
+}
+            else
+{
+    Debug.Log("[AuthManager] Persistent Auth credentials successfully deleted.");
+}
+CompleteOperation(onComplete, success, success ? null : callbackInfo.ResultCode.ToString());
         }
 
         /// <summary>
         /// Copies the authenticated user's access token to use with ConnectInterface.Login (ExternalCredentialType.Epic).
         /// </summary>
         public string CopyUserAuthToken()
+{
+    if (_authInterface == null || _epicId == null)
+    {
+        Debug.LogError("[AuthManager] Cannot copy auth token: Not logged in or AuthInterface is null.");
+        return null;
+    }
+
+    var copyOptions = new CopyUserAuthTokenOptions();
+    Result result = _authInterface.CopyUserAuthToken(ref copyOptions, _epicId, out Token? userAuthToken);
+
+        if (result == Result.Success && userAuthToken.HasValue)
         {
-            if (_authInterface == null || _epicId == null)
-            {
-                Debug.LogError("[AuthManager] Cannot copy auth token: Not logged in or AuthInterface is null.");
-                return null;
-            }
-
-            var copyOptions = new CopyUserAuthTokenOptions();
-            Result result = _authInterface.CopyUserAuthToken(copyOptions, _epicId, out Token userAuthToken);
-
-            if (result == Result.Success && userAuthToken != null)
-            {
-                return userAuthToken.AccessToken;
-            }
-
-            Debug.LogError($"[AuthManager] CopyUserAuthToken failed: {result}");
-            return null;
+            return userAuthToken.Value.AccessToken;
         }
 
-        /// <summary>
-        /// Signs out of Epic Account Services.
-        /// we'll use " forgetUser = true " when the user clicks logut button (and was signed in with epic) 
-        /// </summary>
-        public void Logout(bool forgetUser = false, Action<bool, string> onComplete = null)
-        {
-            if (_authInterface == null || _epicId == null)
+    Debug.LogError($"[AuthManager] CopyUserAuthToken failed: {result}");
+    return null;
+}
+
+/// <summary>
+/// Signs out of Epic Account Services.
+/// we'll use " forgetUser = true " when the user clicks logut button (and was signed in with epic) 
+/// </summary>
+public void Logout(bool forgetUser = false, Action<bool, string> onComplete = null)
+{
+    if (_authInterface == null || _epicId == null)
+    {
+        CompleteOperation(onComplete, false, "[AuthManager] Cannot log out: Not logged in or AuthInterface is null.");
+        return;
+    }
+
+    var logoutOptions = new LogoutOptions
+    {
+        LocalUserId = _epicId
+    };
+
+    _authInterface.Logout(ref logoutOptions, (forgetUser, onComplete), HandleAuthLogoutCallback);
+}
+
+private void HandleAuthLogoutCallback(ref LogoutCallbackInfo logoutCallbackInfo)
+{
+    var (forgetUser, onComplete) = ((bool, Action<bool, string>))logoutCallbackInfo.ClientData;
+    if (logoutCallbackInfo.ResultCode == Result.Success)
+    {
+            Debug.Log("[AuthManager] Epic Logout Success");
+            _epicId = null;
+
+            if (forgetUser)
             {
-                CompleteOperation(onComplete, false, "[AuthManager] Cannot log out: Not logged in or AuthInterface is null.");
-                return;
+                IsRememberMe = false;
             }
-
-            var logoutOptions = new LogoutOptions
-            {
-                LocalUserId = _epicId
-            };
-
-            _authInterface.Logout(logoutOptions, null, (LogoutCallbackInfo logoutCallbackInfo) =>
-            {
-                if (logoutCallbackInfo.ResultCode == Result.Success)
-                {
-                    Debug.Log("[AuthManager] Epic Logout Success");
-                    _epicId = null;
-
-                    if (forgetUser)
-                    {
-                        IsRememberMe = false;
-                    }
-                    CompleteOperation(onComplete, true);
-                }
-                else
-                {
-                    string error = $"[AuthManager] Epic Games Logout Failed: {logoutCallbackInfo.ResultCode}";
-                    CompleteOperation(onComplete, false, error);
-                }
-            });
+    CompleteOperation(onComplete, true);
+}
+            else
+{
+    string error = $"[AuthManager] Epic Games Logout Failed: {logoutCallbackInfo.ResultCode}";
+    CompleteOperation(onComplete, false, error);
+}
         }
 
         public void GetDisplayName(Action<string> onComplete)
-        {
+{
+    var userInfoInterface = _platformInterface.GetUserInfoInterface();
+    var queryOptions = new Epic.OnlineServices.UserInfo.QueryUserInfoOptions
+    {
+        LocalUserId = _epicId,
+        TargetUserId = _epicId
+    };
+
+    userInfoInterface.QueryUserInfo(ref queryOptions, onComplete, HandleQueryUserInfoCallback);
+}
+
+private void HandleQueryUserInfoCallback(ref Epic.OnlineServices.UserInfo.QueryUserInfoCallbackInfo queryCb)
+{
+    var onComplete = queryCb.ClientData as Action<string>;
+    if (queryCb.ResultCode == Result.Success)
+    {
             var userInfoInterface = _platformInterface.GetUserInfoInterface();
-            var queryOptions = new Epic.OnlineServices.UserInfo.QueryUserInfoOptions
-            {
-                LocalUserId = _epicId,
-                TargetUserId = _epicId
-            };
-
-            userInfoInterface.QueryUserInfo(queryOptions, null, (queryCb) =>
-            {
-                if (queryCb.ResultCode == Result.Success)
+        var copyOptions = new Epic.OnlineServices.UserInfo.CopyUserInfoOptions
                 {
-                    var copyOptions = new Epic.OnlineServices.UserInfo.CopyUserInfoOptions
-                    {
-                        LocalUserId = _epicId,
-                        TargetUserId = _epicId
-                    };
+                    LocalUserId = _epicId,
+                    TargetUserId = _epicId
+                };
 
-                    if (userInfoInterface.CopyUserInfo(copyOptions, out Epic.OnlineServices.UserInfo.UserInfoData data) == Result.Success)
-                    {
-                        onComplete?.Invoke(data.DisplayName);
-                        return;
-                    }
-                }
-                onComplete?.Invoke("EpicPlayer");
-            });
+        if (userInfoInterface.CopyUserInfo(ref copyOptions, out Epic.OnlineServices.UserInfo.UserInfoData? data) == Result.Success &&
+            data.HasValue)
+        {
+            onComplete?.Invoke(data.Value.DisplayName);
+            return;
+        }
+}
+onComplete?.Invoke("EpicPlayer");
         }
 
         /// <summary>
@@ -266,50 +282,50 @@ namespace EOS.Auth
         /// Supports both -key=value and -key value formats.
         /// </summary>
         public static string GetCommandLineArg(string name)
+{
+    string[] args = System.Environment.GetCommandLineArgs();
+    if (args == null) return null;
+    // used for to itrate through the args instead of using dictionary. Because Epic only passes 8 args 
+    for (int i = 0; i < args.Length; i++)
+    {
+        string arg = args[i];
+        if (string.IsNullOrEmpty(arg)) continue;
+
+        // Match -KEY=VALUE
+        if (arg.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))
         {
-            string[] args = System.Environment.GetCommandLineArgs();
-            if (args == null) return null;
-            // used for to itrate through the args instead of using dictionary. Because Epic only passes 8 args 
-            for (int i = 0; i < args.Length; i++)
-            {
-                string arg = args[i];
-                if (string.IsNullOrEmpty(arg)) continue;
-
-                // Match -KEY=VALUE
-                if (arg.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))
-                {
-                    return arg.Substring(name.Length + 1).Trim('"', '\'');
-                }
-
-                // Match -KEY VALUE
-                if (string.Equals(arg, name, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
-                {
-                    return args[i + 1].Trim('"', '\'');
-                }
-            }
-
-            return null;
+            return arg.Substring(name.Length + 1).Trim('"', '\'');
         }
 
-        /// <summary>
-        /// Returns true if the Epic Games Launcher passed an exchange code via -AUTH_PASSWORD.
-        /// </summary>
-        public static bool HasExchangeCode()
+        // Match -KEY VALUE
+        if (string.Equals(arg, name, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
         {
-            return !string.IsNullOrEmpty(GetCommandLineArg("-AUTH_PASSWORD"));
+            return args[i + 1].Trim('"', '\'');
         }
+    }
 
-        #region Operation Completion Helpers
+    return null;
+}
 
-        private void CompleteOperation(Action<bool, string> onComplete, bool success, string resultOrError = null)
-        {
-            if (!success)
-            {
-                Debug.LogError(resultOrError);
-            }
+/// <summary>
+/// Returns true if the Epic Games Launcher passed an exchange code via -AUTH_PASSWORD.
+/// </summary>
+public static bool HasExchangeCode()
+{
+    return !string.IsNullOrEmpty(GetCommandLineArg("-AUTH_PASSWORD"));
+}
 
-            onComplete?.Invoke(success, resultOrError);
-        }
+#region Operation Completion Helpers
+
+private void CompleteOperation(Action<bool, string> onComplete, bool success, string resultOrError = null)
+{
+    if (!success)
+    {
+        Debug.LogError(resultOrError);
+    }
+
+    onComplete?.Invoke(success, resultOrError);
+}
 
         #endregion
     }

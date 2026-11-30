@@ -27,7 +27,7 @@ namespace EpicTransport
         public PacketReliability[] Channels = new PacketReliability[2] { PacketReliability.ReliableOrdered, PacketReliability.UnreliableUnordered };
 
         [Tooltip("Timeout for connecting in seconds.")]
-        public int timeout = 25;
+        public int timeout = 8;
 
         [Tooltip("The max fragments used in fragmentation before throwing an error.")]
         public int maxFragments = 55;
@@ -175,13 +175,13 @@ namespace EpicTransport
                     }
                     else if (!string.IsNullOrEmpty(EOSSDKComponent.LocalUserProductIdString))
                     {
-                        sessionOptions.AccountId = EOSSDKComponent.LocalUserProductIdString;
+                        sessionOptions.AccountId = (Utf8String)EOSSDKComponent.LocalUserProductIdString;
                     }
                     sessionOptions.ControllerType = UserControllerType.Unknown;
                     sessionOptions.DisplayName = EOSSDKComponent.DisplayName;
                     sessionOptions.GameSessionId = null;
                     sessionOptions.ServerIp = null;
-                    Result result = EOSSDKComponent.GetMetricsInterface().BeginPlayerSession(sessionOptions);
+                    Result result = EOSSDKComponent.GetMetricsInterface().BeginPlayerSession(ref sessionOptions);
                     if (result != Result.Success)
                     {
                         Debug.LogWarning("[EosTransport] BeginPlayerSession result: " + result);
@@ -255,13 +255,13 @@ namespace EpicTransport
                     }
                     else if (!string.IsNullOrEmpty(EOSSDKComponent.LocalUserProductIdString))
                     {
-                        sessionOptions.AccountId = EOSSDKComponent.LocalUserProductIdString;
+                        sessionOptions.AccountId = (Utf8String)EOSSDKComponent.LocalUserProductIdString;
                     }
                     sessionOptions.ControllerType = UserControllerType.Unknown;
                     sessionOptions.DisplayName = EOSSDKComponent.DisplayName;
                     sessionOptions.GameSessionId = null;
                     sessionOptions.ServerIp = null;
-                    Result result = EOSSDKComponent.GetMetricsInterface().BeginPlayerSession(sessionOptions);
+                    Result result = EOSSDKComponent.GetMetricsInterface().BeginPlayerSession(ref sessionOptions);
                     if (result != Result.Success)
                     {
                         Debug.LogWarning("[EosTransport] Server BeginPlayerSession result: " + result);
@@ -365,13 +365,13 @@ namespace EpicTransport
                         }
                         else if (!string.IsNullOrEmpty(EOSSDKComponent.LocalUserProductIdString))
                         {
-                            endSessionOptions.AccountId = EOSSDKComponent.LocalUserProductIdString;
+                            endSessionOptions.AccountId = (Utf8String)EOSSDKComponent.LocalUserProductIdString;
                             hasId = true;
                         }
 
                         if (hasId)
                         {
-                            metrics.EndPlayerSession(endSessionOptions);
+                            metrics.EndPlayerSession(ref endSessionOptions);
                         }
                     }
                 }
@@ -392,11 +392,11 @@ namespace EpicTransport
 #endif
         }
 
-        public int GetMaxSinglePacketSize(int channelId) => P2PInterface.MaxPacketSize - 10; // 1159 bytes, we need to remove 10 bytes for the packet header (id (4 bytes) + fragment (4 bytes) + more fragments (1 byte)) 
+        public int GetMaxSinglePacketSize(int channelId) => P2PInterface.MAX_PACKET_SIZE - 10; // 1159 bytes, we need to remove 10 bytes for the packet header (id (4 bytes) + fragment (4 bytes) + more fragments (1 byte)) 
 
-        public override int GetMaxPacketSize(int channelId) => P2PInterface.MaxPacketSize * maxFragments;
+        public override int GetMaxPacketSize(int channelId) => P2PInterface.MAX_PACKET_SIZE * maxFragments;
 
-        public override int GetBatchThreshold(int channelId) => P2PInterface.MaxPacketSize; // Use P2PInterface.MaxPacketSize as everything above will get fragmentated and will be counter effective to batching
+        public override int GetBatchThreshold(int channelId) => P2PInterface.MAX_PACKET_SIZE; // Use P2PInterface.MAX_PACKET_SIZE as everything above will get fragmentated and will be counter effective to batching
 
         public override bool Available()
         {
@@ -427,10 +427,12 @@ namespace EpicTransport
                 yield return null;
             }
 
-            SetRelayControlOptions setRelayControlOptions = new SetRelayControlOptions();
-            setRelayControlOptions.RelayControl = relayControl;
+            var setRelayControlOptions = new SetRelayControlOptions
+            {
+                RelayControl = relayControl
+            };
 
-            EOSSDKComponent.GetP2PInterface().SetRelayControl(setRelayControlOptions);
+            EOSSDKComponent.GetP2PInterface().SetRelayControl(ref setRelayControlOptions);
         }
 
         public void ResetIgnoreMessagesAtStartUpTimer()

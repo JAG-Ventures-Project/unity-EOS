@@ -83,6 +83,23 @@ namespace EOS.Auth
 
         private static void ContinueLogoutAfterCleanup()
         {
+            if (ConnectManager.Instance != null && ConnectManager.Instance.IsLoggedIn)
+            {
+                ConnectManager.Instance.Logout(HandleConnectLogoutComplete);
+            }
+            else
+            {
+                ContinueAuthLogout();
+            }
+        }
+
+        private static void HandleConnectLogoutComplete(bool success, string error)
+        {
+            ContinueAuthLogout();
+        }
+
+        private static void ContinueAuthLogout()
+        {
             if (AuthManager.Instance != null && AuthManager.Instance.IsLoggedIn)
             {
                 AuthManager.Instance.Logout(forgetUser: true, HandleAuthLogoutComplete);
@@ -100,8 +117,6 @@ namespace EOS.Auth
 
         private static void FinalizeLogout()
         {
-            ConnectManager.Instance?.CancelSteamTicket();
-            ConnectManager.Instance?.ResetSession();
             EOSSDKManager.LocalDisplayName = "Player";
             AuthPreferences.ClearSession();
             OnLoggedOut?.Invoke();

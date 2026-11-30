@@ -21,6 +21,8 @@ namespace EOS.Friends
         private ILocalPlayerIdentity _identity;
         private Action _beforeCopyAction;
         private Sprite _createdLocalAvatarSprite;
+        private Texture2D _boundLocalAvatarTexture;
+        private bool _hasLocalAvatarBound;
         private Coroutine _copyFeedbackCoroutine;
         private readonly WaitForSecondsRealtime _copyFeedbackWait = new(1.5f);
 
@@ -52,11 +54,18 @@ namespace EOS.Friends
             UpdateLocalAvatar();
         }
 
-        private void UpdateLocalAvatar()
+        public void UpdateLocalAvatar()
         {
-            DestroyLocalAvatarSprite();
-
             Texture2D tex = _identity.AvatarTexture;
+            if (_hasLocalAvatarBound && _boundLocalAvatarTexture == tex)
+            {
+                return;
+            }
+
+            DestroyLocalAvatarSprite();
+            _hasLocalAvatarBound = true;
+            _boundLocalAvatarTexture = tex;
+
             if (tex != null)
             {
                 _createdLocalAvatarSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
@@ -100,6 +109,8 @@ namespace EOS.Friends
                 UnityEngine.Object.Destroy(_createdLocalAvatarSprite);
                 _createdLocalAvatarSprite = null;
             }
+            _boundLocalAvatarTexture = null;
+            _hasLocalAvatarBound = false;
         }
 
         public void Dispose()

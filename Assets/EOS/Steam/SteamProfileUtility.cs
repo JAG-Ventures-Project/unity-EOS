@@ -17,39 +17,51 @@ namespace EOS.Core
             return SteamManager.Initialized ? GetOrCreateAvatar(SteamUser.GetSteamID()) : null;
         }
 
-        public static Texture2D GetOrCreateAvatar(CSteamID steamId)
+        public static Texture2D GetOrCreateAvatar(CSteamID steamId, int imageId = -1)
         {
             ulong key = steamId.m_SteamID;
-            if (s_avatarCache.TryGetValue(key, out Texture2D cachedTexture) && cachedTexture != null)
+                if (imageId < 0)
+                {
+                    if (s_avatarCache.TryGetValue(key, out Texture2D cachedTexture) && cachedTexture != null)
+                    {
+                        return cachedTexture;
+                    }
+                    imageId = SteamFriends.GetLargeFriendAvatar(steamId);
+                }
+
+                if (imageId <= 0 || !SteamUtils.GetImageSize(imageId, out uint width, out uint height) || width == 0 || height == 0)
+                {
+                    return null;
+                }
+
+            if (s_avatarCache.TryGetValue(key, out Texture2D existing) && existing != null &&
+                (existing.width > width || existing.height > height))
             {
-                return cachedTexture;
+                return existing;
             }
 
-            int imageId = SteamFriends.GetLargeFriendAvatar(steamId);
-            if (imageId <= 0) return null;
-
-            if (!SteamUtils.GetImageSize(imageId, out uint width, out uint height) || width == 0 || height == 0)
-            {
-                return null;
-            }
-
-            int byteCount = (int)(width * height * 4);
+            int rowSize = (int)width * 4;
+            int byteCount = rowSize * (int)height;
             byte[] rgba = new byte[byteCount];
             if (!SteamUtils.GetImageRGBA(imageId, rgba, byteCount))
             {
                 return null;
             }
 
-            // Steam returns rows top-to-bottom; Unity textures are bottom-to-top
-            byte[] flipped = new byte[rgba.Length];
-            int rowSize = (int)width * 4;
-            for (int y = 0; y < (int)height; y++)
+                // Steam returns rows top-to-bottom; flip in-place for Unity's bottom-to-top layout
+                byte[] tempRow = new byte[rowSize];
+            int halfHeight = (int)height / 2;
+            for (int y = 0; y < halfHeight; y++)
             {
-                Array.Copy(rgba, y * rowSize, flipped, ((int)height - 1 - y) * rowSize, rowSize);
+                int topOffset = y * rowSize;
+                int bottomOffset = ((int)height - 1 - y) * rowSize;
+                Buffer.BlockCopy(rgba, topOffset, tempRow, 0, rowSize);
+                Buffer.BlockCopy(rgba, bottomOffset, rgba, topOffset, rowSize);
+                Buffer.BlockCopy(tempRow, 0, rgba, bottomOffset, rowSize);
             }
 
             var texture = new Texture2D((int)width, (int)height, TextureFormat.RGBA32, false);
-            texture.LoadRawTextureData(flipped);
+            texture.LoadRawTextureData(rgba);
             texture.Apply();
             s_avatarCache[key] = texture;
             return texture;

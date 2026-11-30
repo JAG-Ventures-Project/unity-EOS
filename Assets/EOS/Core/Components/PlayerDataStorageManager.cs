@@ -173,7 +173,7 @@ namespace EOS.Core
                 Filename = filename
             };
 
-            _storageHandle.DeleteFile(deleteOptions, new CloudDeleteTransfer(filename, onComplete), s_OnDeleteFileCompleted);
+            _storageHandle.DeleteFile(ref deleteOptions, new CloudDeleteTransfer(filename, onComplete), s_OnDeleteFileCompleted);
         }
 
         #region Cloud Transport
@@ -201,7 +201,7 @@ namespace EOS.Core
                 ReadFileDataCallback = s_OnReadFileData
             };
 
-            PlayerDataStorageFileTransferRequest handle = _storageHandle.ReadFile(readOptions, transfer, s_OnReadFileCompleted);
+            PlayerDataStorageFileTransferRequest handle = _storageHandle.ReadFile(ref readOptions, transfer, s_OnReadFileCompleted);
             if (transfer.IsCompleted)
             {
                 handle?.Release();
@@ -260,7 +260,7 @@ namespace EOS.Core
                 WriteFileDataCallback = s_OnWriteFileData
             };
 
-            PlayerDataStorageFileTransferRequest handle = _storageHandle.WriteFile(writeOptions, transfer, s_OnWriteFileCompleted);
+            PlayerDataStorageFileTransferRequest handle = _storageHandle.WriteFile(ref writeOptions, transfer, s_OnWriteFileCompleted);
             if (transfer.IsCompleted)
             {
                 handle?.Release();
@@ -334,11 +334,11 @@ namespace EOS.Core
         /// <summary>
         /// Static EOS chunk callback that appends each downloaded chunk into the transfer's buffer without allocating a closure.
         /// </summary>
-        private static ReadResult HandleReadFileDataStatic(ReadFileDataCallbackInfo data)
+        private static ReadResult HandleReadFileDataStatic(ref ReadFileDataCallbackInfo data)
         {
-            if (data.ClientData is CloudReadTransfer transfer && data.DataChunk != null && data.DataChunk.Length > 0)
+            if (data.ClientData is CloudReadTransfer transfer && data.DataChunk.Array != null && data.DataChunk.Count > 0)
             {
-                transfer.Buffer.Write(data.DataChunk, 0, data.DataChunk.Length);
+                transfer.Buffer.Write(data.DataChunk.Array, data.DataChunk.Offset, data.DataChunk.Count);
             }
             return ReadResult.ContinueReading;
         }
@@ -346,7 +346,7 @@ namespace EOS.Core
         /// <summary>
         /// Static EOS completion callback for ReadFile; extracts bytes, releases native/buffer resources, and routes to CompleteCloudRead.
         /// </summary>
-        private static void HandleReadFileCompletedStatic(ReadFileCallbackInfo info)
+        private static void HandleReadFileCompletedStatic(ref ReadFileCallbackInfo info)
         {
             if (!(info.ClientData is CloudReadTransfer transfer))
             {
@@ -359,34 +359,26 @@ namespace EOS.Core
         }
 
         /// <summary>
-        /// Static EOS chunk callback that feeds payload bytes to WriteFile (zero-copy fast path when the file fits in one chunk).
+        /// Static EOS chunk callback that feeds payload bytes to WriteFile via zero-copy ArraySegment slices.
         /// </summary>
-        private static WriteResult HandleWriteFileDataStatic(WriteFileDataCallbackInfo cbData, out byte[] outDataBuffer)
+        private static WriteResult HandleWriteFileDataStatic(ref WriteFileDataCallbackInfo cbData, out ArraySegment<byte> outDataBuffer)
         {
             if (!(cbData.ClientData is CloudWriteTransfer transfer))
             {
-                outDataBuffer = Array.Empty<byte>();
+                outDataBuffer = new ArraySegment<byte>(Array.Empty<byte>());
                 return WriteResult.FailRequest;
             }
 
             int remaining = transfer.Data.Length - transfer.BytesWritten;
             if (remaining <= 0)
             {
-                outDataBuffer = Array.Empty<byte>();
+                outDataBuffer = new ArraySegment<byte>(Array.Empty<byte>());
                 return WriteResult.CompleteRequest;
             }
 
             int maxChunk = (int)Math.Min((long)cbData.DataBufferLengthBytes, DefaultChunkSizeBytes);
-            if (transfer.BytesWritten == 0 && remaining <= maxChunk)
-            {
-                outDataBuffer = transfer.Data;
-                transfer.BytesWritten = remaining;
-                return WriteResult.CompleteRequest;
-            }
-
             int toWrite = Math.Min(remaining, maxChunk);
-            outDataBuffer = new byte[toWrite];
-            Buffer.BlockCopy(transfer.Data, transfer.BytesWritten, outDataBuffer, 0, toWrite);
+            outDataBuffer = new ArraySegment<byte>(transfer.Data, transfer.BytesWritten, toWrite);
             transfer.BytesWritten += toWrite;
 
             return transfer.BytesWritten >= transfer.Data.Length ? WriteResult.CompleteRequest : WriteResult.ContinueWriting;
@@ -395,7 +387,7 @@ namespace EOS.Core
         /// <summary>
         /// Static EOS completion callback for WriteFile; releases the native transfer handle and routes to CompleteCloudWrite.
         /// </summary>
-        private static void HandleWriteFileCompletedStatic(WriteFileCallbackInfo info)
+        private static void HandleWriteFileCompletedStatic(ref WriteFileCallbackInfo info)
         {
             if (!(info.ClientData is CloudWriteTransfer transfer))
             {
@@ -409,7 +401,7 @@ namespace EOS.Core
         /// <summary>
         /// Static EOS completion callback for DeleteFile; logs any server error and notifies the caller.
         /// </summary>
-        private static void HandleDeleteFileCompletedStatic(DeleteFileCallbackInfo info)
+        private static void HandleDeleteFileCompletedStatic(ref DeleteFileCallbackInfo info)
         {
             if (!(info.ClientData is CloudDeleteTransfer transfer))
             {

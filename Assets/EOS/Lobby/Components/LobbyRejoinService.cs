@@ -20,7 +20,7 @@ namespace EOS.Lobby
         private const float InitialProbeDelaySeconds = 1.5f;
         private const float ProbeIntervalSeconds = 3.0f;
         private const float OfflineCheckIntervalSeconds = 1.0f;
-        private const int MaxConsecutiveMirrorFailures = 2;
+        private const int MaxConsecutiveMirrorFailures = 1;
 
         private readonly LobbySessionState _state;
         private readonly LobbySessionService _sessions;
@@ -394,6 +394,10 @@ namespace EOS.Lobby
             if (clearPreferences)
             {
                 LobbyPreferences.ClearInLobby(_state.LocalProductUserId ?? ConnectManager.Instance?.LocalProductUserId);
+                if (NetworkService.Current.IsClientActive && !NetworkService.Current.IsClientConnected)
+                {
+                    NetworkService.Current.StopNetwork();
+                }
             }
 
             if (leaveLobbyIfConnected && _state.IsInLobby)

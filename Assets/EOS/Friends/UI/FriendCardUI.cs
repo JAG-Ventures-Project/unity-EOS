@@ -305,7 +305,7 @@ namespace EOS.Friends
             }
         }
 
-        private void UpdateAvatarDisplay(Texture2D texture)
+        public void UpdateAvatarDisplay(Texture2D texture)
         {
             if (_hasAvatarBound && _boundAvatarTexture == texture)
             {

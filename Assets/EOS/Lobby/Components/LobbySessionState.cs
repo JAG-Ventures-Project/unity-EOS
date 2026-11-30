@@ -85,10 +85,10 @@ namespace EOS.Lobby
             if (detailsHandle == null) return false;
 
             var options = new LobbyDetailsCopyAttributeByKeyOptions { AttrKey = key };
-            if (detailsHandle.CopyAttributeByKey(options, out Epic.OnlineServices.Lobby.Attribute attr) == Result.Success &&
-                attr?.Data?.Value != null)
+            if (detailsHandle.CopyAttributeByKey(ref options, out Epic.OnlineServices.Lobby.Attribute? attr) == Result.Success &&
+                attr.HasValue && attr.Value.Data.HasValue)
             {
-                value = attr.Data.Value.AsUtf8 ?? string.Empty;
+                value = attr.Value.Data.Value.Value.AsUtf8 ?? string.Empty;
                 return true;
             }
             return false;
@@ -104,10 +104,10 @@ namespace EOS.Lobby
                 TargetUserId = targetUserId,
                 AttrKey = key
             };
-            if (detailsHandle.CopyMemberAttributeByKey(options, out Epic.OnlineServices.Lobby.Attribute attr) == Result.Success &&
-                attr?.Data?.Value != null)
+            if (detailsHandle.CopyMemberAttributeByKey(ref options, out Epic.OnlineServices.Lobby.Attribute? attr) == Result.Success &&
+                attr.HasValue && attr.Value.Data.HasValue)
             {
-                value = attr.Data.Value.AsUtf8 ?? string.Empty;
+                value = attr.Value.Data.Value.Value.AsUtf8 ?? string.Empty;
                 return true;
             }
             return false;
@@ -123,7 +123,7 @@ namespace EOS.Lobby
                 LobbyId = CurrentLobbyId,
                 LocalUserId = LocalProductUserId
             };
-            return lobbyHandle.CopyLobbyDetailsHandle(copyOptions, out detailsHandle) == Result.Success && detailsHandle != null;
+            return lobbyHandle.CopyLobbyDetailsHandle(ref copyOptions, out detailsHandle) == Result.Success && detailsHandle != null;
         }
 
         public static void ParseAllowedRejoiners(LobbyDetails detailsHandle, HashSet<string> target)
@@ -185,10 +185,12 @@ namespace EOS.Lobby
         {
             if (detailsHandle == null || userId == null || !userId.IsValid()) return false;
 
-            uint count = detailsHandle.GetMemberCount(new LobbyDetailsGetMemberCountOptions());
+            var countOptions = new LobbyDetailsGetMemberCountOptions();
+            uint count = detailsHandle.GetMemberCount(ref countOptions);
             for (uint i = 0; i < count; i++)
             {
-                ProductUserId member = detailsHandle.GetMemberByIndex(new LobbyDetailsGetMemberByIndexOptions { MemberIndex = i });
+                var memberOptions = new LobbyDetailsGetMemberByIndexOptions { MemberIndex = i };
+                ProductUserId member = detailsHandle.GetMemberByIndex(ref memberOptions);
                 if (member == userId)
                 {
                     return true;
@@ -206,21 +208,22 @@ namespace EOS.Lobby
             ProductUserId hostPuid = ProductUserId.FromString(hostAddress);
             if (hostPuid == null || !hostPuid.IsValid()) return false;
 
-            if (detailsHandle.CopyInfo(new LobbyDetailsCopyInfoOptions(), out LobbyDetailsInfo info) != Result.Success ||
-                info == null ||
-                info.LobbyOwnerUserId == null ||
-                !info.LobbyOwnerUserId.IsValid())
+            var copyInfoOptions = new LobbyDetailsCopyInfoOptions();
+            if (detailsHandle.CopyInfo(ref copyInfoOptions, out LobbyDetailsInfo? info) != Result.Success ||
+                !info.HasValue ||
+                info.Value.LobbyOwnerUserId == null ||
+                !info.Value.LobbyOwnerUserId.IsValid())
             {
                 return false;
             }
 
-            if (info.LobbyOwnerUserId != hostPuid &&
-                !string.Equals(info.LobbyOwnerUserId.ToString(), hostAddress, StringComparison.OrdinalIgnoreCase))
+            if (info.Value.LobbyOwnerUserId != hostPuid &&
+                !string.Equals(info.Value.LobbyOwnerUserId.ToString(), hostAddress, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
 
-            return info.AvailableSlots < info.MaxMembers;
+            return info.Value.AvailableSlots < info.Value.MaxMembers;
         }
     }
 }

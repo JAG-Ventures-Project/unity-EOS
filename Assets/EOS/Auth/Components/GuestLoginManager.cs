@@ -44,42 +44,45 @@ namespace EOS.Auth
                 DeviceModel = SystemInfo.deviceModel ?? "PC Windows"
             };
 
-            connectInterface.CreateDeviceId(createDeviceIdOptions, null, (createCb) =>
+            connectInterface.CreateDeviceId(ref createDeviceIdOptions, (cleanName, rememberMe, onComplete), HandleCreateDeviceIdCallback);
+        }
+
+        private static void HandleCreateDeviceIdCallback(ref CreateDeviceIdCallbackInfo createCb)
+        {
+            var (cleanName, rememberMe, onComplete) = ((string, bool, Action<bool, string>))createCb.ClientData;
+            if (createCb.ResultCode != Result.Success && createCb.ResultCode != Result.DuplicateNotAllowed)
             {
-                if (createCb.ResultCode != Result.Success && createCb.ResultCode != Result.DuplicateNotAllowed)
-                {
                     onComplete?.Invoke(false, $"CreateDeviceId failed: {createCb.ResultCode}");
-                    return;
+                return;
+            }
+
+            ConnectManager.Instance.PerformConnectLogin(
+                ExternalCredentialType.DeviceidAccessToken,
+                null,
+                cleanName,
+                (success, error) =>
+                {
+                    if (success)
+            {
+                    EOSSDKManager.LocalDisplayName = cleanName;
+                if (rememberMe)
+                {
+                    AuthPreferences.LastLoginProvider = LoginProvider.Guest;
+                    LastGuestName = cleanName;
+                }
+                else
+                {
+                    AuthPreferences.LastLoginProvider = LoginProvider.None;
                 }
 
-                ConnectManager.Instance.PerformConnectLogin(
-                    ExternalCredentialType.DeviceidAccessToken,
-                    null,
-                    cleanName,
-                    (success, error) =>
+                        Debug.Log($"[GuestLoginManager] Guest connect login succeeded! DisplayName: {cleanName}");
+                        onComplete?.Invoke(true, null);
+    }
+                    else
                     {
-                        if (success)
-                        {
-                            EOSSDKManager.LocalDisplayName = cleanName;
-                            if (rememberMe)
-                            {
-                                AuthPreferences.LastLoginProvider = LoginProvider.Guest;
-                                LastGuestName = cleanName;
-                            }
-                            else
-                            {
-                                AuthPreferences.LastLoginProvider = LoginProvider.None;
-                            }
-
-                            Debug.Log($"[GuestLoginManager] Guest connect login succeeded! DisplayName: {cleanName}");
-                            onComplete?.Invoke(true, null);
-                        }
-                        else
-                        {
-                            onComplete?.Invoke(false, error);
-                        }
-                    });
-            });
+                        onComplete?.Invoke(false, error);
+}
+                });
         }
     }
 }

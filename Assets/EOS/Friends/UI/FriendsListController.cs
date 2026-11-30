@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using LazyList;
+using UnityEngine;
 
 namespace EOS.Friends
 {
@@ -45,7 +46,7 @@ namespace EOS.Friends
             _actionHandler = HandleCardActionClicked;
         }
 
-        public void SetFriends(IReadOnlyList<FriendModel> friends, FriendsTabType tab = FriendsTabType.Friends)
+        public void SetFriends(IReadOnlyList<FriendModel> friends, FriendsTabType tab = FriendsTabType.Friends, bool resetScroll = true)
         {
             _currentTab = tab;
             _selectedModelIndex = -1;
@@ -56,10 +57,10 @@ namespace EOS.Friends
             {
                 items[i] = new SocialItem(friends[i]);
             }
-            SetData(items);
+            SetData(items, resetScroll);
         }
 
-        public void SetNotifications(IReadOnlyList<FriendModel> requests, IReadOnlyList<LobbyInviteModel> invites)
+        public void SetNotifications(IReadOnlyList<FriendModel> requests, IReadOnlyList<LobbyInviteModel> invites, bool resetScroll = true)
         {
             _currentTab = FriendsTabType.Notifications;
             _selectedModelIndex = -1;
@@ -79,13 +80,27 @@ namespace EOS.Friends
                 items[idx++] = new SocialItem(invites[i]);
             }
 
-            SetData(items);
+            SetData(items, resetScroll);
         }
 
         public void Clear()
         {
             _selectedModelIndex = -1;
             SetData(Array.Empty<SocialItem>());
+        }
+
+        public void UpdateFriendAvatar(string platformUserId, Texture2D avatar)
+        {
+            if (string.IsNullOrEmpty(platformUserId)) return;
+
+            for (int i = 0; i < ActiveViewsCount; i++)
+            {
+                FriendCardUI view = ViewPool[i];
+                if (view.Model != null && string.Equals(view.Model.PlatformUserId, platformUserId, StringComparison.OrdinalIgnoreCase))
+                {
+                    view.UpdateAvatarDisplay(avatar);
+                }
+            }
         }
 
         public void ToggleSelection(FriendCardUI card)

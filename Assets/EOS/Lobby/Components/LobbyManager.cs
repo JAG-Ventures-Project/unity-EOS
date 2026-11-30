@@ -383,11 +383,12 @@ namespace EOS.Lobby
             {
                 if (IsInLobby && _state.LocalProductUserId != null)
                 {
-                    _lobbyHandle.DestroyLobby(new DestroyLobbyOptions
+                    var destroyOptions = new DestroyLobbyOptions
                     {
                         LobbyId = _state.CurrentLobbyId,
                         LocalUserId = _state.LocalProductUserId
-                    }, _state.LocalProductUserId, HandleDisposeDestroyLobbyCallback);
+                    };
+                    _lobbyHandle.DestroyLobby(ref destroyOptions, _state.LocalProductUserId, HandleDisposeDestroyLobbyCallback);
                 }
                 else
                 {
@@ -401,11 +402,12 @@ namespace EOS.Lobby
             {
                 if (IsInLobby && _state.LocalProductUserId != null)
                 {
-                    _lobbyHandle.LeaveLobby(new LeaveLobbyOptions
+                    var leaveOptions = new LeaveLobbyOptions
                     {
                         LobbyId = _state.CurrentLobbyId,
                         LocalUserId = _state.LocalProductUserId
-                    }, null, null);
+                    };
+                    _lobbyHandle.LeaveLobby(ref leaveOptions, null, null);
                 }
                 return;
             }
@@ -418,7 +420,7 @@ namespace EOS.Lobby
             }
         }
 
-        private static void HandleDisposeDestroyLobbyCallback(DestroyLobbyCallbackInfo data)
+        private static void HandleDisposeDestroyLobbyCallback(ref DestroyLobbyCallbackInfo data)
         {
             if (data.ResultCode == Result.Success && data.ClientData is ProductUserId puid)
             {

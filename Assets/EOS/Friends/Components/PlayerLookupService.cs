@@ -67,11 +67,11 @@ namespace EOS.Friends
             {
                 LocalUserId = localPuid,
                 AccountIdType = accountType,
-                ExternalAccountIds = new[] { friend.PlatformUserId }
+                ExternalAccountIds = new Utf8String[] { friend.PlatformUserId }
             };
 
             _connectHandle.QueryExternalAccountMappings(
-                queryOptions,
+                ref queryOptions,
                 (this, friend, accountType, onComplete),
                 HandleSinglePlatformResolveCallback);
         }
@@ -117,7 +117,7 @@ namespace EOS.Friends
                             ProductUserIds = new[] { puid }
                         };
 
-                        _connectHandle.QueryProductUserIdMappings(queryOptions, this, HandleQueryProductUserIdMappingsCallback);
+                        _connectHandle.QueryProductUserIdMappings(ref queryOptions, this, HandleQueryProductUserIdMappingsCallback);
                         return;
                     }
 
@@ -147,10 +147,10 @@ namespace EOS.Friends
                 {
                     LocalUserId = callerPuid,
                     AccountIdType = ExternalAccountType.Steam,
-                    ExternalAccountIds = new[] { trimmed }
+                    ExternalAccountIds = new Utf8String[] { trimmed }
                 };
 
-                _connectHandle.QueryExternalAccountMappings(queryOptions, this, HandleLookupExternalAccountMappingsCallback);
+                _connectHandle.QueryExternalAccountMappings(ref queryOptions, this, HandleLookupExternalAccountMappingsCallback);
                 return;
             }
 
@@ -170,7 +170,7 @@ namespace EOS.Friends
                 return;
             }
 
-            var externalIds = new List<string>();
+            var externalIds = new List<Utf8String>();
             for (int i = 0; i < platformFriends.Count; i++)
             {
                 PlatformFriend pf = platformFriends[i];
@@ -194,12 +194,12 @@ namespace EOS.Friends
             };
 
             _connectHandle.QueryExternalAccountMappings(
-                queryOptions,
+                ref queryOptions,
                 (this, platformFriends, provider, accountType, onComplete),
                 HandleBatchMappingsCallback);
         }
 
-        private static void HandleBatchMappingsCallback(QueryExternalAccountMappingsCallbackInfo data)
+        private static void HandleBatchMappingsCallback(ref QueryExternalAccountMappingsCallbackInfo data)
         {
             var (service, platformFriends, provider, accountType, onComplete) =
                 ((PlayerLookupService, List<PlatformFriend>, LoginProvider, ExternalAccountType, Action))data.ClientData;
@@ -219,7 +219,7 @@ namespace EOS.Friends
                         TargetExternalUserId = pf.PlatformUserId
                     };
 
-                    ProductUserId mapped = service._connectHandle.GetExternalAccountMapping(getOptions);
+                    ProductUserId mapped = service._connectHandle.GetExternalAccountMapping(ref getOptions);
                     if (mapped != null && mapped.IsValid())
                     {
                         pf.ProductUserId = mapped.ToString();
@@ -230,7 +230,7 @@ namespace EOS.Friends
             onComplete?.Invoke();
         }
 
-        private static void HandleSinglePlatformResolveCallback(QueryExternalAccountMappingsCallbackInfo data)
+        private static void HandleSinglePlatformResolveCallback(ref QueryExternalAccountMappingsCallbackInfo data)
         {
             var (service, friend, accountType, onComplete) =
                 ((PlayerLookupService, FriendModel, ExternalAccountType, Action<bool, ProductUserId>))data.ClientData;
@@ -245,7 +245,7 @@ namespace EOS.Friends
                     TargetExternalUserId = friend.PlatformUserId
                 };
 
-                ProductUserId mapped = service._connectHandle.GetExternalAccountMapping(getOptions);
+                ProductUserId mapped = service._connectHandle.GetExternalAccountMapping(ref getOptions);
                 if (mapped != null && mapped.IsValid())
                 {
                     friend.ProductUserId = mapped.ToString();
@@ -257,7 +257,7 @@ namespace EOS.Friends
             onComplete?.Invoke(false, null);
         }
 
-        private static void HandleLookupExternalAccountMappingsCallback(QueryExternalAccountMappingsCallbackInfo data)
+        private static void HandleLookupExternalAccountMappingsCallback(ref QueryExternalAccountMappingsCallbackInfo data)
         {
             if (data.ClientData is not PlayerLookupService service) return;
 
@@ -279,7 +279,7 @@ namespace EOS.Friends
                 TargetExternalUserId = identifier
             };
 
-            ProductUserId mappedPuid = service._connectHandle.GetExternalAccountMapping(getOptions);
+            ProductUserId mappedPuid = service._connectHandle.GetExternalAccountMapping(ref getOptions);
             if (mappedPuid != null && mappedPuid.IsValid())
             {
                 string puidStr = mappedPuid.ToString();
@@ -287,10 +287,10 @@ namespace EOS.Friends
                 string resolvedName = identifier;
 
                 var copyOptions = new CopyProductUserInfoOptions { TargetUserId = mappedPuid };
-                if (service._connectHandle.CopyProductUserInfo(copyOptions, out ExternalAccountInfo userInfo) == Result.Success &&
-                    !string.IsNullOrEmpty(userInfo.DisplayName))
+                if (service._connectHandle.CopyProductUserInfo(ref copyOptions, out ExternalAccountInfo? userInfo) == Result.Success &&
+                    userInfo.HasValue && !string.IsNullOrEmpty(userInfo.Value.DisplayName))
                 {
-                    resolvedName = userInfo.DisplayName;
+                    resolvedName = userInfo.Value.DisplayName;
                 }
 
                 var model = new FriendModel
@@ -310,7 +310,7 @@ namespace EOS.Friends
             }
         }
 
-        private static void HandleQueryProductUserIdMappingsCallback(QueryProductUserIdMappingsCallbackInfo data)
+        private static void HandleQueryProductUserIdMappingsCallback(ref QueryProductUserIdMappingsCallbackInfo data)
         {
             if (data.ClientData is not PlayerLookupService service) return;
 
@@ -326,16 +326,17 @@ namespace EOS.Friends
             if (service._connectHandle != null)
             {
                 var copyOptions = new CopyProductUserInfoOptions { TargetUserId = targetPuid };
-                if (service._connectHandle.CopyProductUserInfo(copyOptions, out ExternalAccountInfo userInfo) == Result.Success)
+                if (service._connectHandle.CopyProductUserInfo(ref copyOptions, out ExternalAccountInfo? userInfo) == Result.Success &&
+                    userInfo.HasValue)
                 {
-                    displayName = userInfo.DisplayName;
-                    platform = MapExternalAccountType(userInfo.AccountIdType);
+                    displayName = userInfo.Value.DisplayName;
+                    platform = MapExternalAccountType(userInfo.Value.AccountIdType);
                 }
 
                 if (string.IsNullOrEmpty(displayName))
                 {
                     var countOptions = new GetProductUserExternalAccountCountOptions { TargetUserId = targetPuid };
-                    uint count = service._connectHandle.GetProductUserExternalAccountCount(countOptions);
+                    uint count = service._connectHandle.GetProductUserExternalAccountCount(ref countOptions);
                     for (uint i = 0; i < count; i++)
                     {
                         var copyByIndex = new CopyProductUserExternalAccountByIndexOptions
@@ -343,11 +344,11 @@ namespace EOS.Friends
                             TargetUserId = targetPuid,
                             ExternalAccountInfoIndex = i
                         };
-                        if (service._connectHandle.CopyProductUserExternalAccountByIndex(copyByIndex, out ExternalAccountInfo extInfo) == Result.Success &&
-                            !string.IsNullOrEmpty(extInfo.DisplayName))
+                        if (service._connectHandle.CopyProductUserExternalAccountByIndex(ref copyByIndex, out ExternalAccountInfo? extInfo) == Result.Success &&
+                            extInfo.HasValue && !string.IsNullOrEmpty(extInfo.Value.DisplayName))
                         {
-                            displayName = extInfo.DisplayName;
-                            platform = MapExternalAccountType(extInfo.AccountIdType);
+                            displayName = extInfo.Value.DisplayName;
+                            platform = MapExternalAccountType(extInfo.Value.AccountIdType);
                             break;
                         }
                     }

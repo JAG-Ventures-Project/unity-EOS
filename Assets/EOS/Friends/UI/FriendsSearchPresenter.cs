@@ -50,7 +50,7 @@ namespace EOS.Friends
             }
         }
 
-        public void PopulateTab(FriendsTabType tab, FriendsFilterType filter)
+        public void PopulateTab(FriendsTabType tab, FriendsFilterType filter, bool resetScroll = true)
         {
             _currentTab = tab;
             _currentFilter = filter;
@@ -61,15 +61,15 @@ namespace EOS.Friends
                     FriendRelationStatus requiredStatus = filter == FriendsFilterType.Platform
                         ? FriendRelationStatus.Platform
                         : FriendRelationStatus.CrossPlay;
-                    FilterByStatus(_friendsService.AllFriends, requiredStatus);
+                    FilterByStatus(_friendsService.AllFriends, requiredStatus, resetScroll);
                     break;
 
                 case FriendsTabType.Notifications:
-                    _listView.SetNotifications(_friendsService.IncomingRequests, _inviteService.PendingInvites);
+                    _listView.SetNotifications(_friendsService.IncomingRequests, _inviteService.PendingInvites, resetScroll);
                     break;
 
                 case FriendsTabType.Blocked:
-                    _listView.SetFriends(_friendsService.BlockedPlayers, FriendsTabType.Blocked);
+                    _listView.SetFriends(_friendsService.BlockedPlayers, FriendsTabType.Blocked, resetScroll);
                     break;
 
                 case FriendsTabType.AddFriend:
@@ -82,7 +82,7 @@ namespace EOS.Friends
             }
         }
 
-        private void FilterByStatus(IReadOnlyList<FriendModel> source, FriendRelationStatus requiredStatus)
+        private void FilterByStatus(IReadOnlyList<FriendModel> source, FriendRelationStatus requiredStatus, bool resetScroll)
         {
             _filteredFriends.Clear();
             for (int i = 0; i < source.Count; i++)
@@ -94,7 +94,7 @@ namespace EOS.Friends
                 }
             }
 
-            _listView.SetFriends(_filteredFriends, FriendsTabType.Friends);
+            _listView.SetFriends(_filteredFriends, FriendsTabType.Friends, resetScroll);
         }
 
         private void ExecuteAddFriendLookup(string query)

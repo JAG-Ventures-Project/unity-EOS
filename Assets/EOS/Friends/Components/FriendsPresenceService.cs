@@ -78,12 +78,12 @@ namespace EOS.Friends
                 return false;
             }
 
-                if (_lastHeartbeatTimer >= HeartbeatIntervalSeconds)
-                {
-                    _lastHeartbeatTimer = 0f;
-                    PingAllFriends(allFriends, useLobbySystem, activeLobby);
-                    return EvictExpiredPeers();
-                }
+            if (_lastHeartbeatTimer >= HeartbeatIntervalSeconds)
+            {
+                _lastHeartbeatTimer = 0f;
+                PingAllFriends(allFriends, useLobbySystem, activeLobby);
+                return EvictExpiredPeers();
+            }
 
             return false;
         }
@@ -132,16 +132,17 @@ namespace EOS.Friends
             }
         }
 
-        public void HandlePresencePing(string senderPuid, FriendSignal signal, bool useLobbySystem, ILobby activeLobby)
+        public bool HandlePresencePing(string senderPuid, FriendSignal signal, bool useLobbySystem, ILobby activeLobby)
         {
-            RecordPeerPresence(senderPuid, signal);
+            bool changed = RecordPeerPresence(senderPuid, signal);
             FriendSignal pong = BuildPresenceSignal(FriendSignalType.PresencePong, senderPuid, useLobbySystem, activeLobby);
             _signalChannel?.Send(senderPuid, pong);
+            return changed;
         }
 
-        public void HandlePresencePong(string senderPuid, FriendSignal signal)
+        public bool HandlePresencePong(string senderPuid, FriendSignal signal)
         {
-            RecordPeerPresence(senderPuid, signal);
+            return RecordPeerPresence(senderPuid, signal);
         }
 
         public void UpdateLobbyPresenceInPlace(List<FriendModel> allFriends, bool useLobbySystem, ILobby activeLobby)
@@ -255,23 +256,51 @@ namespace EOS.Friends
             _lastLocalPresence = FriendPresenceState.Offline;
         }
 
-        private void RecordPeerPresence(string senderPuid, FriendSignal signal)
+        private bool RecordPeerPresence(string senderPuid, FriendSignal signal)
         {
             var state = (FriendPresenceState)signal.presenceState;
             if (state == FriendPresenceState.Offline)
             {
-                _onlinePuids.Remove(senderPuid);
-                _peerPresence.Remove(senderPuid);
-                _peerLobbyId.Remove(senderPuid);
-                _peerHostAddress.Remove(senderPuid);
-                return;
+                bool hadState = _onlinePuids.Remove(senderPuid);
+                hadState |= _peerPresence.Remove(senderPuid);
+                hadState |= _peerLobbyId.Remove(senderPuid);
+                hadState |= _peerHostAddress.Remove(senderPuid);
+                return hadState;
             }
+
+            bool wasFresh = IsPeerFresh(senderPuid);
+            bool stateChanged = !_peerPresence.TryGetValue(senderPuid, out FriendPresenceState prevState) || prevState != state;
 
             _onlinePuids[senderPuid] = DateTime.UtcNow;
             _peerPresence[senderPuid] = state;
 
-            if (!string.IsNullOrEmpty(signal.lobbyId)) _peerLobbyId[senderPuid] = signal.lobbyId;
-            if (!string.IsNullOrEmpty(signal.hostAddress)) _peerHostAddress[senderPuid] = signal.hostAddress;
+            bool lobbyChanged = false;
+            if (!string.IsNullOrEmpty(signal.lobbyId))
+            {
+                if (!_peerLobbyId.TryGetValue(senderPuid, out string prevLobbyId) ||
+                    !string.Equals(prevLobbyId, signal.lobbyId, StringComparison.Ordinal))
+                {
+                    _peerLobbyId[senderPuid] = signal.lobbyId;
+                    lobbyChanged = true;
+                }
+            }
+            else if (state != FriendPresenceState.InLobby && state != FriendPresenceState.InMatch)
+            {
+                lobbyChanged = _peerLobbyId.Remove(senderPuid);
+            }
+
+            bool hostChanged = false;
+            if (!string.IsNullOrEmpty(signal.hostAddress))
+            {
+                if (!_peerHostAddress.TryGetValue(senderPuid, out string prevHost) ||
+                    !string.Equals(prevHost, signal.hostAddress, StringComparison.Ordinal))
+                {
+                    _peerHostAddress[senderPuid] = signal.hostAddress;
+                    hostChanged = true;
+                }
+            }
+
+            return !wasFresh || stateChanged || lobbyChanged || hostChanged;
         }
 
         private bool EvictExpiredPeers()

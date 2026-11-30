@@ -44,7 +44,7 @@ namespace EOS.Core
         /// </summary>
         public static string ResolveEditorLibraryPath()
         {
-            string dllFileName = Config.LibraryName.EndsWith(".dll") ? Config.LibraryName : Config.LibraryName + ".dll";
+            string dllFileName = Library.NAME.EndsWith(".dll") ? Library.NAME : Library.NAME + ".dll";
 
             var packageInfo = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(EOSPlatformService).Assembly);
             if (packageInfo != null && !string.IsNullOrEmpty(packageInfo.resolvedPath))
@@ -100,12 +100,18 @@ namespace EOS.Core
             }
 
             Bindings.Hook(s_libraryPointer, GetProcAddress);
+#if UNITY_EDITOR_WIN
+            WindowsBindings.Hook(s_libraryPointer, GetProcAddress);
+#endif
         }
 
         private static void UnloadEditorLibrary()
         {
             if (s_libraryPointer != IntPtr.Zero)
             {
+#if UNITY_EDITOR_WIN
+                WindowsBindings.Unhook();
+#endif
                 Bindings.Unhook();
                 while (FreeLibrary(s_libraryPointer) != 0) { }
                 s_libraryPointer = IntPtr.Zero;
@@ -144,7 +150,7 @@ namespace EOS.Core
                 OverrideThreadAffinity = null
             };
 
-            return PlatformInterface.Initialize(initOptions);
+            return PlatformInterface.Initialize(ref initOptions);
         }
 
         public PlatformInterface CreatePlatform(EosApiKey apiKey)
@@ -177,7 +183,7 @@ namespace EOS.Core
 #endif
             };
 
-            return PlatformInterface.Create(platformOptions);
+            return PlatformInterface.Create(ref platformOptions);
         }
 
         public void Tick()

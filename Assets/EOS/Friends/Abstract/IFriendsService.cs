@@ -2,6 +2,7 @@ using System;
 using EOS.Auth;
 using System.Collections.Generic;
 using Epic.OnlineServices;
+using UnityEngine;
 
 namespace EOS.Friends
 {
@@ -17,6 +18,7 @@ namespace EOS.Friends
         bool IsRefreshing { get; }
 
         event Action OnFriendsListUpdated;
+        event Action<string, Texture2D> OnFriendAvatarLoaded;
 
         void Initialize();
         void RefreshFriends(Action onComplete = null);

@@ -87,7 +87,9 @@ namespace LazyList
             RefreshVisibleViews(pos.y);
         }
 
-        public virtual void SetData(TModel[] items)
+        public virtual void SetData(TModel[] items) => SetData(items, true);
+
+        public void SetData(TModel[] items, bool resetScroll)
         {
             using (s_SetDataMarker.Auto())
             {
@@ -96,11 +98,31 @@ namespace LazyList
                 {
                     UpdateActivePoolViews();
                 }
-                _headDataIndex = -_poolSize;
-                scrollRect.StopMovement();
-                content.anchoredPosition = new Vector2(content.anchoredPosition.x, 0f);
+
                 CalculateLayout();
-                RefreshVisibleViews(0f);
+
+                float targetY = 0f;
+                if (resetScroll)
+                {
+                    scrollRect.StopMovement();
+                }
+                else if (!isLooping)
+                {
+                    float maxScroll = Mathf.Max(0f, content.sizeDelta.y - scrollRect.viewport.rect.height);
+                    targetY = Mathf.Clamp(content.anchoredPosition.y, 0f, maxScroll);
+                }
+                else
+                {
+                    targetY = content.anchoredPosition.y;
+                }
+
+                if (resetScroll || !Mathf.Approximately(content.anchoredPosition.y, targetY))
+                {
+                    content.anchoredPosition = new Vector2(content.anchoredPosition.x, targetY);
+                }
+
+                _headDataIndex = -_poolSize;
+                RefreshVisibleViews(targetY);
             }
         }
 

@@ -76,6 +76,7 @@ namespace EOS.Friends
         public IFriendSignalChannel FriendSignals => _signalChannel;
 
         public event Action OnFriendsListUpdated;
+        public event Action<string, Texture2D> OnFriendAvatarLoaded;
         public static event Action OnInitialized;
 
         private static FriendsManager _instance;
@@ -143,6 +144,7 @@ namespace EOS.Friends
             }
 
             ConnectManager.OnLoginSuccess += HandleConnectLoginSuccess;
+            SessionAuthCoordinator.OnBeforeLogout += HandleBeforeLogout;
             SessionAuthCoordinator.OnLoggedOut += HandleLoggedOut;
             EOSSDKManager.Instance.Service.OnBeforeShutdown += HandlePlatformShutdown;
 
@@ -554,25 +556,28 @@ namespace EOS.Friends
         {
             if (string.IsNullOrEmpty(senderPuid) || signal == null) return;
 
-            _presenceService.MarkPeerSeen(senderPuid);
-
             switch (signal.type)
             {
                 case FriendSignalType.FriendRequest:
                 case FriendSignalType.RequestAccepted:
                 case FriendSignalType.RequestDeclined:
                 case FriendSignalType.Unfriended:
+                    _presenceService.MarkPeerSeen(senderPuid);
                     _relationshipService.HandleRelationshipSignal(senderPuid, signal);
                     break;
 
                 case FriendSignalType.PresencePing:
-                    _presenceService.HandlePresencePing(senderPuid, signal, UseLobbySystem, ActiveLobby);
-                    RebuildAndNotify();
+                    if (_presenceService.HandlePresencePing(senderPuid, signal, UseLobbySystem, ActiveLobby))
+                    {
+                        RebuildAndNotify();
+                    }
                     break;
 
                 case FriendSignalType.PresencePong:
-                    _presenceService.HandlePresencePong(senderPuid, signal);
-                    RebuildAndNotify();
+                    if (_presenceService.HandlePresencePong(senderPuid, signal))
+                    {
+                        RebuildAndNotify();
+                    }
                     break;
 
                 case FriendSignalType.JoinRequest:
@@ -581,6 +586,7 @@ namespace EOS.Friends
                 case FriendSignalType.GameInvite:
                 case FriendSignalType.GameInviteAccepted:
                 case FriendSignalType.GameInviteDeclined:
+                    _presenceService.MarkPeerSeen(senderPuid);
                     _inviteHandler.HandleInviteSignal(senderPuid, signal);
                     break;
             }
@@ -652,17 +658,42 @@ namespace EOS.Friends
                 PlatformFriend pf = _cachedPlatformFriends[i];
                 if (!string.Equals(pf.PlatformUserId, platformUserId, StringComparison.OrdinalIgnoreCase)) continue;
 
+                bool requiresRebuild = pf.DisplayName != displayName || pf.Presence != presence;
+                if (!requiresRebuild && pf.AvatarTexture == avatar)
+                {
+                    return;
+                }
+
                 pf.DisplayName = displayName;
                 pf.Presence = presence;
                 pf.AvatarTexture = avatar;
 
-                if (presence != FriendPresenceState.Offline && !string.IsNullOrEmpty(pf.ProductUserId))
+                if (requiresRebuild)
                 {
-                    PingFriend(pf.ProductUserId);
+                    if (presence != FriendPresenceState.Offline && !string.IsNullOrEmpty(pf.ProductUserId))
+                    {
+                        PingFriend(pf.ProductUserId);
+                    }
+                    RebuildAndNotify();
+                    return;
                 }
 
-                RebuildAndNotify();
+                for (int a = 0; a < _allFriends.Count; a++)
+                {
+                    if (string.Equals(_allFriends[a].PlatformUserId, platformUserId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _allFriends[a].AvatarTexture = avatar;
+                        break;
+                    }
+                }
+
+                OnFriendAvatarLoaded?.Invoke(platformUserId, avatar);
                 return;
+            }
+
+            if (avatar != null)
+            {
+                OnFriendAvatarLoaded?.Invoke(platformUserId, avatar);
             }
         }
 
@@ -704,6 +735,14 @@ namespace EOS.Friends
                 : null;
         }
 
+        private void HandleBeforeLogout()
+        {
+            if (_isInitialized)
+            {
+                _presenceService.BroadcastOffline(_allFriends);
+            }
+        }
+
         private void HandleLoggedOut()
         {
             _isInitialized = false;
@@ -714,7 +753,6 @@ namespace EOS.Friends
                 UnsubscribeLobbyEvents(_lobby);
             }
 
-            _presenceService.BroadcastOffline(_allFriends);
             _signalChannel?.Stop();
             if (_platformProvider != null)
             {
@@ -736,6 +774,7 @@ namespace EOS.Friends
         public void Shutdown()
         {
             ConnectManager.OnLoginSuccess -= HandleConnectLoginSuccess;
+            SessionAuthCoordinator.OnBeforeLogout -= HandleBeforeLogout;
             SessionAuthCoordinator.OnLoggedOut -= HandleLoggedOut;
             EOSSDKManager.Instance.Service.OnBeforeShutdown -= HandlePlatformShutdown;
 

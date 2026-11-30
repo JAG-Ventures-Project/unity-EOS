@@ -49,10 +49,10 @@ namespace EOS.Friends
 
             _pendingFetchCallback = onComplete;
             var queryOptions = new QueryFriendsOptions { LocalUserId = _authManager.LocalEpicAccountId };
-            _friendsHandle.QueryFriends(queryOptions, this, HandleQueryFriendsCallback);
+            _friendsHandle.QueryFriends(ref queryOptions, this, HandleQueryFriendsCallback);
         }
 
-        private static void HandleQueryFriendsCallback(QueryFriendsCallbackInfo data)
+        private static void HandleQueryFriendsCallback(ref QueryFriendsCallbackInfo data)
         {
             var provider = data.ClientData as EpicFriendsProvider;
             if (provider == null) return;
@@ -67,7 +67,7 @@ namespace EOS.Friends
             }
 
             var countOptions = new GetFriendsCountOptions { LocalUserId = provider._authManager.LocalEpicAccountId };
-            int count = provider._friendsHandle.GetFriendsCount(countOptions);
+            int count = provider._friendsHandle.GetFriendsCount(ref countOptions);
 
             for (int i = 0; i < count; i++)
             {
@@ -76,7 +76,7 @@ namespace EOS.Friends
                     LocalUserId = provider._authManager.LocalEpicAccountId,
                     Index = i
                 };
-                EpicAccountId friendId = provider._friendsHandle.GetFriendAtIndex(indexOptions);
+                EpicAccountId friendId = provider._friendsHandle.GetFriendAtIndex(ref indexOptions);
                 if (friendId == null || !friendId.IsValid()) continue;
 
                 var statusOptions = new GetStatusOptions
@@ -84,7 +84,7 @@ namespace EOS.Friends
                     LocalUserId = provider._authManager.LocalEpicAccountId,
                     TargetUserId = friendId
                 };
-                FriendsStatus status = provider._friendsHandle.GetStatus(statusOptions);
+                FriendsStatus status = provider._friendsHandle.GetStatus(ref statusOptions);
                 if (status != FriendsStatus.Friends) continue;
 
                 string displayName = friendId.ToString();
@@ -95,9 +95,9 @@ namespace EOS.Friends
                         LocalUserId = provider._authManager.LocalEpicAccountId,
                         TargetUserId = friendId
                     };
-                    if (provider._userInfoHandle.CopyUserInfo(copyOptions, out UserInfoData userInfo) == Result.Success && userInfo != null)
+                    if (provider._userInfoHandle.CopyUserInfo(ref copyOptions, out UserInfoData? userInfo) == Result.Success && userInfo.HasValue)
                     {
-                        displayName = !string.IsNullOrEmpty(userInfo.DisplayName) ? userInfo.DisplayName : displayName;
+                        displayName = !string.IsNullOrEmpty(userInfo.Value.DisplayName) ? (string)userInfo.Value.DisplayName : displayName;
                     }
                 }
 

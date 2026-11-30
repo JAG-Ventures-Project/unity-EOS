@@ -18,6 +18,10 @@ namespace EOS.Friends
         private const int MaxPacketsPerTick = 16;
 
         private readonly SocketId _socketId = new() { SocketName = SocketName };
+        private readonly byte[] _receiveBuffer = new byte[P2PInterface.MAX_PACKET_SIZE];
+        private readonly ArraySegment<byte> _receiveSegment;
+        private ProductUserId _reusablePeerId = new();
+        private SocketId _reusableSocketId = new();
         private ulong _incomingNotificationId;
         private bool _isActive;
         private P2PInterface _p2p;
@@ -29,6 +33,11 @@ namespace EOS.Friends
         public event Action<string, FriendSignal> OnSignalReceived;
         public event Action<string> OnSignalAcknowledged;
 
+        public EOSFriendSignalChannel()
+        {
+            _receiveSegment = new ArraySegment<byte>(_receiveBuffer);
+        }
+
         public void Start()
         {
             if (_isActive) return;
@@ -38,14 +47,14 @@ namespace EOS.Friends
             try
             {
                 var relayOptions = new SetRelayControlOptions { RelayControl = RelayControl.AllowRelays };
-                _p2p.SetRelayControl(relayOptions);
+                _p2p.SetRelayControl(ref relayOptions);
 
                 var options = new AddNotifyPeerConnectionRequestOptions
                 {
                     LocalUserId = _localPuid,
                     SocketId = _socketId
                 };
-                _incomingNotificationId = _p2p.AddNotifyPeerConnectionRequest(options, this, OnIncomingPeerConnection);
+                _incomingNotificationId = _p2p.AddNotifyPeerConnectionRequest(ref options, this, OnIncomingPeerConnection);
                 _isActive = _incomingNotificationId != 0;
 
                 if (_isActive)
@@ -53,7 +62,7 @@ namespace EOS.Friends
                     _receiveOptions = new ReceivePacketOptions
                     {
                         LocalUserId = _localPuid,
-                        MaxDataSizeBytes = P2PInterface.MaxPacketSize,
+                        MaxDataSizeBytes = P2PInterface.MAX_PACKET_SIZE,
                         RequestedChannel = SignalChannel
                     };
                 }
@@ -83,7 +92,7 @@ namespace EOS.Friends
 
             _incomingNotificationId = 0;
             _isActive = false;
-            _receiveOptions = null;
+            _receiveOptions = default;
             _p2p = null;
             _localPuid = null;
         }
@@ -125,10 +134,10 @@ namespace EOS.Friends
                     Channel = SignalChannel,
                     Reliability = PacketReliability.ReliableOrdered,
                     AllowDelayedDelivery = true,
-                    Data = bytes
+                    Data = new ArraySegment<byte>(bytes)
                 };
 
-                Result result = _p2p.SendPacket(options);
+                Result result = _p2p.SendPacket(ref options);
                 if (result != Result.Success)
                 {
                     Debug.LogWarning($"[EOSFriendSignalChannel] SendPacket failed: {result}");
@@ -142,16 +151,16 @@ namespace EOS.Friends
 
         public void Tick()
         {
+            // Don't ever add if check here . and don't remove this line
             int processed = 0;
             while (processed < MaxPacketsPerTick)
             {
                 Result result;
-                ProductUserId remoteUserId;
-                byte[] outData;
+                uint bytesWritten;
 
                 try
                 {
-                    result = _p2p.ReceivePacket(_receiveOptions, out remoteUserId, out SocketId remoteSocketId, out byte outChannel, out outData);
+                    result = _p2p.ReceivePacket(ref _receiveOptions, ref _reusablePeerId, ref _reusableSocketId, out byte outChannel, _receiveSegment, out bytesWritten);
                 }
                 catch (Exception ex)
                 {
@@ -159,22 +168,22 @@ namespace EOS.Friends
                     break;
                 }
 
-                if (result != Result.Success || outData == null || outData.Length == 0)
+                if (result != Result.Success || bytesWritten == 0)
                 {
                     break;
                 }
 
                 processed++;
-                ProcessPacket(remoteUserId, outData);
+                ProcessPacket(_reusablePeerId, _receiveBuffer, (int)bytesWritten);
             }
         }
 
         // AI Implementation for processing incoming packets and responding with acknowledgment
-        private void ProcessPacket(ProductUserId remoteUserId, byte[] data)
+        private void ProcessPacket(ProductUserId remoteUserId, byte[] data, int count)
         {
             try
             {
-                string json = Encoding.UTF8.GetString(data);
+                string json = Encoding.UTF8.GetString(data, 0, count);
                 FriendSignal signal = JsonUtility.FromJson<FriendSignal>(json);
                 if (signal == null) return;
 
@@ -210,10 +219,10 @@ namespace EOS.Friends
             Send(targetProductUserId, ack);
         }
 
-        private static void OnIncomingPeerConnection(OnIncomingConnectionRequestInfo info)
+        private static void OnIncomingPeerConnection(ref OnIncomingConnectionRequestInfo info)
         {
             if (info.ClientData is not EOSFriendSignalChannel channel || !channel._isActive) return;
-            if (info.SocketId == null || info.SocketId.SocketName != SocketName) return;
+            if (!info.SocketId.HasValue || info.SocketId.Value.SocketName != SocketName) return;
             if (channel._p2p == null || channel._localPuid == null) return;
 
             try
@@ -224,7 +233,7 @@ namespace EOS.Friends
                     RemoteUserId = info.RemoteUserId,
                     SocketId = info.SocketId
                 };
-                Result result = channel._p2p.AcceptConnection(options);
+                Result result = channel._p2p.AcceptConnection(ref options);
                 if (result != Result.Success)
                 {
                     Debug.LogWarning($"[EOSFriendSignalChannel] AcceptConnection result: {result}");

@@ -26,10 +26,12 @@ namespace EOS.Friends
         public event Action<string, string, FriendPresenceState, Texture2D> OnFriendUpdated;
 
         private Callback<PersonaStateChange_t> _personaStateCallback;
+        private Callback<AvatarImageLoaded_t> _avatarLoadedCallback;
 
         public void Initialize()
         {
             _personaStateCallback = Callback<PersonaStateChange_t>.Create(HandlePersonaStateChanged);
+            _avatarLoadedCallback = Callback<AvatarImageLoaded_t>.Create(HandleAvatarImageLoaded);
         }
 
         // AI Implementation , populating friends list
@@ -93,9 +95,34 @@ namespace EOS.Friends
                 return;
             }
 
+            EmitFriendUpdated(friendSteamId, SteamProfileUtility.GetOrCreateAvatar(friendSteamId));
+        }
+
+        private void HandleAvatarImageLoaded(AvatarImageLoaded_t data)
+        {
+            bool isLocalUser = data.m_steamID == SteamUser.GetSteamID();
+            if (!isLocalUser && !SteamFriends.HasFriend(data.m_steamID, EFriendFlags.k_EFriendFlagImmediate))
+            {
+                return;
+            }
+
+            Texture2D avatar = SteamProfileUtility.GetOrCreateAvatar(data.m_steamID, data.m_iImage);
+            if (avatar == null) return;
+
+            if (isLocalUser)
+            {
+                OnFriendUpdated?.Invoke(data.m_steamID.m_SteamID.ToString(), null, default, avatar);
+            }
+            else
+            {
+                EmitFriendUpdated(data.m_steamID, avatar);
+            }
+        }
+
+        private void EmitFriendUpdated(CSteamID friendSteamId, Texture2D avatar)
+        {
             string personaName = SteamFriends.GetFriendPersonaName(friendSteamId);
             FriendPresenceState presence = MapSteamPresence(friendSteamId);
-            Texture2D avatar = SteamProfileUtility.GetOrCreateAvatar(friendSteamId);
             OnFriendUpdated?.Invoke(friendSteamId.m_SteamID.ToString(), personaName, presence, avatar);
         }
 
@@ -104,6 +131,9 @@ namespace EOS.Friends
         {
             _personaStateCallback?.Dispose();
             _personaStateCallback = null;
+
+            _avatarLoadedCallback?.Dispose();
+            _avatarLoadedCallback = null;
 
             SteamProfileUtility.ClearAvatars();
         }
