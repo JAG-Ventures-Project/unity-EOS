@@ -118,21 +118,21 @@ namespace EOS.Lobby
         {
             Assert.IsFalse(string.IsNullOrEmpty(inviteId), "[LobbyInviteManager] inviteId must not be null or empty.");
 
-                if (_invitesById.TryGetValue(inviteId, out LobbyInviteModel invite))
+            if (_invitesById.TryGetValue(inviteId, out LobbyInviteModel invite))
+            {
+                if (invite.InviterUserId != null && _friendsStore.IsBlocked(invite.InviterUserId.ToString()))
                 {
-                    if (invite.InviterUserId != null && _friendsStore.IsBlocked(invite.InviterUserId.ToString()))
-                    {
-                        DeclineInvite(inviteId, null);
-                        onComplete?.Invoke(false, "Cannot accept an invite from a blocked player.");
-                        return;
-                    }
-
-                    if (invite.IsFull)
-                    {
-                        onComplete?.Invoke(false, "Lobby is full.");
-                        return;
-                    }
+                    DeclineInvite(inviteId, null);
+                    onComplete?.Invoke(false, "Cannot accept an invite from a blocked player.");
+                    return;
                 }
+
+                if (invite.IsFull)
+                {
+                    onComplete?.Invoke(false, "Lobby is full.");
+                    return;
+                }
+            }
 
             // Flush and save cloud cross-play data before switching lobbies
             _friendsStore.Save();
@@ -229,7 +229,8 @@ namespace EOS.Lobby
         {
             if (data == null || string.IsNullOrEmpty(data.InviteId)) return;
 
-            if (_lobby.IsInLobby && _lobby.CurrentLobbyId == data.LobbyId)
+            if ((_lobby.IsInLobby && _lobby.CurrentLobbyId == data.LobbyId) ||
+                FriendsManager.Instance.IsJoiningLobby(data.LobbyId))
             {
                 _lobby.RejectInvite(data.InviteId, null);
                 return;
@@ -238,12 +239,12 @@ namespace EOS.Lobby
             string inviterPuidStr = data.InviterUserId != null ? data.InviterUserId.ToString() : string.Empty;
 
             // Blocked user isolation: Automatically reject and suppress any invites from blocked users
-                if (!string.IsNullOrEmpty(inviterPuidStr) && _friendsStore.IsBlocked(inviterPuidStr))
-                {
-                    Debug.Log($"[LobbyInviteManager] Suppressed and rejected lobby invite from blocked player: {data.InviterUserId}");
-                    _lobby.RejectInvite(data.InviteId, null);
-                    return;
-                }
+            if (!string.IsNullOrEmpty(inviterPuidStr) && _friendsStore.IsBlocked(inviterPuidStr))
+            {
+                Debug.Log($"[LobbyInviteManager] Suppressed and rejected lobby invite from blocked player: {data.InviterUserId}");
+                _lobby.RejectInvite(data.InviteId, null);
+                return;
+            }
 
             if (FriendsManager.Instance.IsPendingJoinRequestTarget(inviterPuidStr))
             {
@@ -258,10 +259,10 @@ namespace EOS.Lobby
             string inviterName = data.InviterDisplayName;
             if (string.IsNullOrWhiteSpace(inviterName) || inviterName == "Unknown Player" || inviterName == "Player")
             {
-                    if (!string.IsNullOrEmpty(inviterPuidStr) && _friendsStore.TryGetFriend(inviterPuidStr, out CrossPlayFriendEntry friend))
-                    {
-                        inviterName = friend.displayName;
-                    }
+                if (!string.IsNullOrEmpty(inviterPuidStr) && _friendsStore.TryGetFriend(inviterPuidStr, out CrossPlayFriendEntry friend))
+                {
+                    inviterName = friend.displayName;
+                }
             }
 
             if (string.IsNullOrWhiteSpace(inviterName))
@@ -282,24 +283,24 @@ namespace EOS.Lobby
                 ReceivedAt = DateTime.UtcNow
             };
 
-                if (!string.IsNullOrEmpty(inviterPuidStr))
-                {
-                        FriendsManager.Instance.RemoveIncomingJoinRequest(inviterPuidStr);
+            if (!string.IsNullOrEmpty(inviterPuidStr))
+            {
+                FriendsManager.Instance.RemoveIncomingJoinRequest(inviterPuidStr);
 
-                    if (_invitesByInviter.TryGetValue(inviterPuidStr, out LobbyInviteModel previousByInviter))
+                if (_invitesByInviter.TryGetValue(inviterPuidStr, out LobbyInviteModel previousByInviter))
+                {
+                    RemoveInviteInternal(previousByInviter);
+                    if (previousByInviter.InviteId != data.InviteId)
                     {
-                        RemoveInviteInternal(previousByInviter);
-                        if (previousByInviter.InviteId != data.InviteId)
-                        {
-                            _lobby.RejectInvite(previousByInviter.InviteId, null);
-                        }
+                        _lobby.RejectInvite(previousByInviter.InviteId, null);
                     }
                 }
+            }
 
-                    if (_invitesById.TryGetValue(data.InviteId, out LobbyInviteModel previousById))
-                    {
-                        RemoveInviteInternal(previousById);
-                    }
+            if (_invitesById.TryGetValue(data.InviteId, out LobbyInviteModel previousById))
+            {
+                RemoveInviteInternal(previousById);
+            }
 
             _pendingInvites.Add(inviteModel);
             _invitesById[data.InviteId] = inviteModel;
@@ -322,15 +323,15 @@ namespace EOS.Lobby
 
         private void RemoveInviteById(string inviteId)
         {
-                if (_invitesById.TryGetValue(inviteId, out LobbyInviteModel invite))
-                {
-                    RemoveInviteInternal(invite);
-                }
+            if (_invitesById.TryGetValue(inviteId, out LobbyInviteModel invite))
+            {
+                RemoveInviteInternal(invite);
+            }
         }
 
         private void RemoveInviteInternal(LobbyInviteModel invite)
         {
-                _invitesById.Remove(invite.InviteId);
+            _invitesById.Remove(invite.InviteId);
             if (invite.InviterUserId != null)
             {
                 string inviterPuid = invite.InviterUserId.ToString();

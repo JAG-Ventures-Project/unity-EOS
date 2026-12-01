@@ -200,7 +200,6 @@ namespace EOS.Friends
             ApplyTabSelection(FriendsTabType.Friends);
             UpdateNotificationBadge();
             _friendsService.RefreshFriends(RefreshBadgeAndVisibleList);
-            FriendsManager.Instance.PingAllFriends();
         }
 
         private void OnEnable()

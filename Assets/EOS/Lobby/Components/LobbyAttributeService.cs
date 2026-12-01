@@ -36,7 +36,7 @@ namespace EOS.Lobby
             if (!TryCreateModification(lobbyId, out LobbyModification modHandle, onComplete))
                 return;
 
-            AddPublicLobbyAttribute(modHandle, LobbyManager.JoinCodeKey, joinCode);
+            AddPublicLobbyAttribute(modHandle, LobbyManager.JoinCodeKey, joinCode.Trim().ToUpperInvariant());
             AddPublicLobbyAttribute(modHandle, LobbyManager.HostAddressKey, _state.LocalProductUserId.ToString());
             AddPublicLobbyAttribute(modHandle, LobbyManager.MatchStartedKey, "false");
             AddPublicLobbyAttribute(modHandle, LobbyManager.AllowJoinInProgressKey, _state.AllowJoinInProgress ? "true" : "false");

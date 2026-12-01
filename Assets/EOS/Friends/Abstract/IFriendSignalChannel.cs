@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace EOS.Friends
 {
@@ -17,6 +17,7 @@ namespace EOS.Friends
         void Start();
         void Stop();
         void Send(string targetProductUserId, FriendSignal signal);
+        void ClosePeer(string targetProductUserId);
         void Tick();
     }
 }

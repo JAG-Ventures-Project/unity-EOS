@@ -478,7 +478,10 @@ namespace EOS.Friends
             => _relationshipService.SendFriendRequest(productUserId, displayName, platform, onComplete);
 
         public void AcceptFriendRequest(string productUserId, Action<bool, string> onComplete = null)
-            => _relationshipService.AcceptFriendRequest(productUserId, onComplete);
+        {
+            _relationshipService.AcceptFriendRequest(productUserId, onComplete);
+            PingFriend(productUserId);
+        }
 
         public void DeclineFriendRequest(string productUserId, Action<bool, string> onComplete = null)
             => _relationshipService.DeclineFriendRequest(productUserId, onComplete);
@@ -531,6 +534,9 @@ namespace EOS.Friends
         public bool IsPendingJoinRequestTarget(string puid)
             => _inviteHandler.IsPendingJoinRequestTarget(puid);
 
+        public bool IsJoiningLobby(string lobbyId)
+            => _inviteHandler.IsJoiningLobby(lobbyId);
+
         public void ClearPendingJoinRequest(string puid)
             => _inviteHandler.ClearPendingJoinRequest(puid);
 
@@ -559,11 +565,16 @@ namespace EOS.Friends
             switch (signal.type)
             {
                 case FriendSignalType.FriendRequest:
-                case FriendSignalType.RequestAccepted:
                 case FriendSignalType.RequestDeclined:
                 case FriendSignalType.Unfriended:
                     _presenceService.MarkPeerSeen(senderPuid);
                     _relationshipService.HandleRelationshipSignal(senderPuid, signal);
+                    break;
+
+                case FriendSignalType.RequestAccepted:
+                    _presenceService.MarkPeerSeen(senderPuid);
+                    _relationshipService.HandleRelationshipSignal(senderPuid, signal);
+                    PingFriend(senderPuid);
                     break;
 
                 case FriendSignalType.PresencePing:

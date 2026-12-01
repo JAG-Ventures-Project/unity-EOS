@@ -228,7 +228,7 @@ namespace EOS.Friends
         {
             for (int i = 0; i < list.Count; i++)
             {
-                if (list[i].productUserId == productUserId)
+                if (string.Equals(list[i].productUserId, productUserId, StringComparison.OrdinalIgnoreCase))
                 {
                     return i;
                 }

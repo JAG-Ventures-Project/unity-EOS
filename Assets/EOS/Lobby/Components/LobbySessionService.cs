@@ -159,9 +159,10 @@ namespace EOS.Lobby
             }
 
             _state.CurrentLobbyId = data.LobbyId;
-            _state.CurrentJoinCode = (_state.UseShortJoinCode && LobbyManager.CustomJoinCodeGenerator != null)
+            string rawJoinCode = (_state.UseShortJoinCode && LobbyManager.CustomJoinCodeGenerator != null)
                 ? LobbyManager.CustomJoinCodeGenerator.Invoke()
                 : _state.CurrentLobbyId;
+            _state.CurrentJoinCode = rawJoinCode.Trim().ToUpperInvariant();
             _state.IsLobbyOwner = true;
             LobbyPreferences.SetInLobby(
                 _state.LocalProductUserId,

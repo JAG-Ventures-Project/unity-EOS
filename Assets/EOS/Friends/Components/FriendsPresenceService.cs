@@ -14,8 +14,8 @@ namespace EOS.Friends
     /// </summary>
     internal sealed class FriendsPresenceService
     {
-        private const float PeerOnlineTimeoutSeconds = 45f;
-        private const float HeartbeatIntervalSeconds = 15f;
+        private const float PeerOnlineTimeoutSeconds = 20f;
+        private const float HeartbeatIntervalSeconds = 6f;
 
         private readonly ICrossPlayFriendsStore _friendsStore;
         private readonly IFriendSignalChannel _signalChannel;
@@ -265,6 +265,7 @@ namespace EOS.Friends
                 hadState |= _peerPresence.Remove(senderPuid);
                 hadState |= _peerLobbyId.Remove(senderPuid);
                 hadState |= _peerHostAddress.Remove(senderPuid);
+                _signalChannel?.ClosePeer(senderPuid);
                 return hadState;
             }
 
@@ -326,6 +327,7 @@ namespace EOS.Friends
                 _peerPresence.Remove(puid);
                 _peerLobbyId.Remove(puid);
                 _peerHostAddress.Remove(puid);
+                _signalChannel?.ClosePeer(puid);
             }
 
             return true;

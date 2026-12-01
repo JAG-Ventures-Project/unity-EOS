@@ -23,6 +23,7 @@ namespace EOS.Friends
         private ProductUserId _reusablePeerId = new();
         private SocketId _reusableSocketId = new();
         private ulong _incomingNotificationId;
+        private ulong _closedNotificationId;
         private bool _isActive;
         private P2PInterface _p2p;
         private ProductUserId _localPuid;
@@ -46,6 +47,13 @@ namespace EOS.Friends
             _localPuid = ConnectManager.Instance?.LocalProductUserId;
             try
             {
+                var closeOptions = new CloseConnectionsOptions
+                {
+                    LocalUserId = _localPuid,
+                    SocketId = _socketId
+                };
+                _p2p.CloseConnections(ref closeOptions);
+
                 var relayOptions = new SetRelayControlOptions { RelayControl = RelayControl.AllowRelays };
                 _p2p.SetRelayControl(ref relayOptions);
 
@@ -59,12 +67,23 @@ namespace EOS.Friends
 
                 if (_isActive)
                 {
+                    var closedOptions = new AddNotifyPeerConnectionClosedOptions
+                    {
+                        LocalUserId = _localPuid,
+                        SocketId = _socketId
+                    };
+                    _closedNotificationId = _p2p.AddNotifyPeerConnectionClosed(ref closedOptions, this, OnPeerConnectionClosed);
+
                     _receiveOptions = new ReceivePacketOptions
                     {
                         LocalUserId = _localPuid,
                         MaxDataSizeBytes = P2PInterface.MAX_PACKET_SIZE,
                         RequestedChannel = SignalChannel
                     };
+                }
+                else
+                {
+                    Debug.LogWarning("[EOSFriendSignalChannel] AddNotifyPeerConnectionRequest returned invalid notification ID.");
                 }
             }
             catch (Exception ex)
@@ -90,7 +109,37 @@ namespace EOS.Friends
                 }
             }
 
+            if (_closedNotificationId != 0)
+            {
+                try
+                {
+                    _p2p.RemoveNotifyPeerConnectionClosed(_closedNotificationId);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[EOSFriendSignalChannel] Error unregistering closed notify: {ex.Message}");
+                }
+            }
+
+            if (_p2p != null && _localPuid != null && _localPuid.IsValid())
+            {
+                try
+                {
+                    var closeOptions = new CloseConnectionsOptions
+                    {
+                        LocalUserId = _localPuid,
+                        SocketId = _socketId
+                    };
+                    _p2p.CloseConnections(ref closeOptions);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[EOSFriendSignalChannel] Error closing signal connections: {ex.Message}");
+                }
+            }
+
             _incomingNotificationId = 0;
+            _closedNotificationId = 0;
             _isActive = false;
             _receiveOptions = default;
             _p2p = null;
@@ -124,6 +173,10 @@ namespace EOS.Friends
             string json = JsonUtility.ToJson(signal);
             byte[] bytes = Encoding.UTF8.GetBytes(json);
 
+            bool isPresenceHeartbeat =
+                (signal.type == FriendSignalType.PresencePing || signal.type == FriendSignalType.PresencePong) &&
+                signal.presenceState != (int)FriendPresenceState.Offline;
+
             try
             {
                 var options = new SendPacketOptions
@@ -132,7 +185,7 @@ namespace EOS.Friends
                     RemoteUserId = targetPuid,
                     SocketId = _socketId,
                     Channel = SignalChannel,
-                    Reliability = PacketReliability.ReliableOrdered,
+                    Reliability = isPresenceHeartbeat ? PacketReliability.UnreliableUnordered : PacketReliability.ReliableOrdered,
                     AllowDelayedDelivery = true,
                     Data = new ArraySegment<byte>(bytes)
                 };
@@ -146,6 +199,31 @@ namespace EOS.Friends
             catch (Exception ex)
             {
                 Debug.LogError($"[EOSFriendSignalChannel] Exception in Send: {ex.Message}");
+            }
+        }
+
+        public void ClosePeer(string targetProductUserId)
+        {
+
+            ProductUserId targetPuid = ProductUserId.FromString(targetProductUserId);
+            if (targetPuid == null || !targetPuid.IsValid())
+            {
+                return;
+            }
+
+            try
+            {
+                var closeOptions = new CloseConnectionOptions
+                {
+                    LocalUserId = _localPuid,
+                    RemoteUserId = targetPuid,
+                    SocketId = _socketId
+                };
+                _p2p.CloseConnection(ref closeOptions);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[EOSFriendSignalChannel] ClosePeer exception: {ex.Message}");
             }
         }
 
@@ -170,6 +248,10 @@ namespace EOS.Friends
 
                 if (result != Result.Success || bytesWritten == 0)
                 {
+                    if (result != Result.NotFound && result != Result.Success)
+                    {
+                        Debug.LogWarning($"[EOSFriendSignalChannel] ReceivePacket failed: {result}");
+                    }
                     break;
                 }
 
@@ -196,7 +278,10 @@ namespace EOS.Friends
                 else
                 {
                     OnSignalReceived?.Invoke(senderPuid, signal);
-                    SendAck(senderPuid, signal.id);
+                    if (signal.type != FriendSignalType.PresencePing && signal.type != FriendSignalType.PresencePong)
+                    {
+                        SendAck(senderPuid, signal.id);
+                    }
                 }
             }
             catch (Exception ex)
@@ -242,6 +327,19 @@ namespace EOS.Friends
             catch (Exception ex)
             {
                 Debug.LogWarning($"[EOSFriendSignalChannel] AcceptConnection exception: {ex.Message}");
+            }
+        }
+
+        private static void OnPeerConnectionClosed(ref OnRemoteConnectionClosedInfo info)
+        {
+            if (info.ClientData is not EOSFriendSignalChannel channel || !channel._isActive) return;
+            if (!info.SocketId.HasValue || info.SocketId.Value.SocketName != SocketName) return;
+
+            if (info.Reason != ConnectionClosedReason.ClosedByLocalUser &&
+                info.Reason != ConnectionClosedReason.ClosedByPeer &&
+                info.Reason != ConnectionClosedReason.TimedOut)
+            {
+                Debug.LogWarning($"[EOSFriendSignalChannel] P2P connection closed for {info.RemoteUserId}: {info.Reason}");
             }
         }
     }

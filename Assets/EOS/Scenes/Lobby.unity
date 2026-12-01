@@ -926,6 +926,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 1486134009}
     - target: {fileID: 4324081056830046311, guid: d077b1ce3a56e25408345d763703f75e, type: 3}
+      propertyPath: useShortJoinCode
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4324081056830046311, guid: d077b1ce3a56e25408345d763703f75e, type: 3}
       propertyPath: createLobbyButton
       value: 
       objectReference: {fileID: 1797683749}
@@ -1081,7 +1085,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1468130293184795113, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: m_fontSize
-      value: 12.6
+      value: 14.3
       objectReference: {fileID: 0}
     - target: {fileID: 2046734617210214312, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: m_AnchoredPosition.y

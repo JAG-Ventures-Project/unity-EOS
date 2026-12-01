@@ -121,10 +121,11 @@ namespace EOS.Friends
                         return;
                     }
 
-                    FriendRelationStatus status = getRelationship != null ? getRelationship(trimmed) : FriendRelationStatus.None;
+                    string canonicalPuid = puid.ToString();
+                    FriendRelationStatus status = getRelationship != null ? getRelationship(canonicalPuid) : FriendRelationStatus.None;
                     var model = new FriendModel
                     {
-                        ProductUserId = trimmed,
+                        ProductUserId = canonicalPuid,
                         DisplayName = "Player",
                         Platform = LoginProvider.None,
                         Status = status,
@@ -360,10 +361,11 @@ namespace EOS.Friends
                 displayName = "Player";
             }
 
-            FriendRelationStatus status = getRelationship != null ? getRelationship(identifier) : FriendRelationStatus.None;
+            string canonicalPuid = targetPuid != null && targetPuid.IsValid() ? targetPuid.ToString() : identifier;
+            FriendRelationStatus status = getRelationship != null ? getRelationship(canonicalPuid) : FriendRelationStatus.None;
             var model = new FriendModel
             {
-                ProductUserId = identifier,
+                ProductUserId = canonicalPuid,
                 DisplayName = displayName,
                 Platform = platform,
                 Status = status,

@@ -26,6 +26,7 @@ namespace EOS.Friends
         private readonly HashSet<string> _pendingOutgoingJoinRequests = new(StringComparer.OrdinalIgnoreCase);
         private readonly Queue<(string TargetPuid, FriendSignal Signal, Action<bool, string> OnComplete)> _pendingAcceptedJoins = new();
         private string _pendingJoinLobbyCode;
+        private string _joiningLobbyId;
 
         public void CopyIncomingJoinRequestsTo(List<FriendModel> target)
         {
@@ -159,6 +160,9 @@ namespace EOS.Friends
 
         public bool IsPendingJoinRequestTarget(string puid)
             => !string.IsNullOrEmpty(puid) && _pendingOutgoingJoinRequests.Contains(puid);
+
+        public bool IsJoiningLobby(string lobbyId)
+            => !string.IsNullOrEmpty(lobbyId) && string.Equals(_joiningLobbyId, lobbyId, StringComparison.Ordinal);
 
         public void ClearPendingJoinRequest(string puid)
         {
@@ -391,6 +395,7 @@ namespace EOS.Friends
                     break;
 
                 case FriendSignalType.JoinRequestDeclined:
+                    ClearPendingJoinRequest(senderPuid);
                     NotificationManager.Show($"{signal.senderName} declined your join request.", NotificationType.Warning);
                     break;
 
@@ -414,15 +419,29 @@ namespace EOS.Friends
             _pendingOutgoingJoinRequests.Clear();
             _pendingAcceptedJoins.Clear();
             _pendingJoinLobbyCode = null;
+            _joiningLobbyId = null;
         }
 
         private void HandleJoinRequestAccepted(string senderPuid, FriendSignal signal)
         {
-            NotificationManager.Show($"{signal.senderName} accepted your join request! Joining...", NotificationType.Normal);
+            if (!IsPendingJoinRequestTarget(senderPuid))
+            {
+                return;
+            }
+
             ClearPendingJoinRequest(senderPuid);
 
             bool useLobby = _getUseLobbySystem();
             ILobby activeLobby = _getActiveLobby();
+
+            if (useLobby && activeLobby != null && activeLobby.IsInLobby &&
+                !string.IsNullOrEmpty(signal.lobbyId) &&
+                string.Equals(activeLobby.CurrentLobbyId, signal.lobbyId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            NotificationManager.Show($"{signal.senderName} accepted your join request! Joining...", NotificationType.Normal);
 
             if (!useLobby)
             {
@@ -433,6 +452,7 @@ namespace EOS.Friends
             }
             else if (!string.IsNullOrEmpty(signal.joinCode) && activeLobby != null)
             {
+                _joiningLobbyId = signal.lobbyId;
                 if (activeLobby.IsInLobby)
                 {
                     _pendingJoinLobbyCode = signal.joinCode;
@@ -440,7 +460,7 @@ namespace EOS.Friends
                 }
                 else
                 {
-                    activeLobby.JoinLobbyByCode(signal.joinCode);
+                    activeLobby.JoinLobbyByCode(signal.joinCode, HandleAcceptedJoinCompleted);
                 }
             }
             else if (!string.IsNullOrEmpty(signal.hostAddress))
@@ -456,8 +476,17 @@ namespace EOS.Friends
             ILobby activeLobby = _getActiveLobby();
             if (!string.IsNullOrEmpty(code) && activeLobby != null)
             {
-                activeLobby.JoinLobbyByCode(code);
+                activeLobby.JoinLobbyByCode(code, HandleAcceptedJoinCompleted);
             }
+            else
+            {
+                _joiningLobbyId = null;
+            }
+        }
+
+        private void HandleAcceptedJoinCompleted(bool success, string error)
+        {
+            _joiningLobbyId = null;
         }
 
         private void HandleGameInviteSignal(string senderPuid, FriendSignal signal)
