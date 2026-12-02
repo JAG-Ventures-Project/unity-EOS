@@ -84,6 +84,25 @@ namespace EOS.Friends
             return RemoveEntry(_data.friends, productUserId);
         }
 
+        public bool UpdateFriendDisplayName(string productUserId, string displayName)
+        {
+
+            int index = IndexOf(_data.friends, productUserId);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            string trimmedName = displayName.Trim();
+            if (string.Equals(_data.friends[index].displayName, trimmedName, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            _data.friends[index].displayName = trimmedName;
+            return true;
+        }
+
         public bool BlockPlayer(string productUserId, string displayName, LoginProvider platform)
         {
             Assert.IsFalse(string.IsNullOrEmpty(productUserId), "[CrossPlayFriendsStore] productUserId must not be null or empty.");

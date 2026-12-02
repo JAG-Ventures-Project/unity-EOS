@@ -15,7 +15,9 @@ namespace EOS.Friends
     internal sealed class FriendsPresenceService
     {
         private const float PeerOnlineTimeoutSeconds = 20f;
-        private const float HeartbeatIntervalSeconds = 6f;
+        private const float OnlineHeartbeatIntervalSeconds = 6f;
+        private const float OfflineProbeIntervalSeconds = 20f;
+        private const float DisconnectProbeCooldownSeconds = 18f;
 
         private readonly ICrossPlayFriendsStore _friendsStore;
         private readonly IFriendSignalChannel _signalChannel;
@@ -24,11 +26,14 @@ namespace EOS.Friends
         private readonly Dictionary<string, FriendPresenceState> _peerPresence = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _peerLobbyId = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _peerHostAddress = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, float> _probeCooldownUntil = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _syncedDisplayNamePuids = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _lobbyMemberPuidsBuffer = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _lobbyMemberNamesBuffer = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _expiredPeersBuffer = new();
 
-        private float _lastHeartbeatTimer;
+        private float _onlineHeartbeatTimer;
+        private float _offlineProbeTimer;
         private FriendPresenceState _lastLocalPresence = FriendPresenceState.Offline;
 
         public FriendsPresenceService(ICrossPlayFriendsStore friendsStore, IFriendSignalChannel signalChannel)
@@ -67,25 +72,35 @@ namespace EOS.Friends
 
         public bool Tick(float deltaTime, bool useLobbySystem, ILobby activeLobby, IReadOnlyList<FriendModel> allFriends)
         {
-            _lastHeartbeatTimer += deltaTime;
+            if (allFriends.Count == 0) return false;
+
+            _onlineHeartbeatTimer += deltaTime;
+            _offlineProbeTimer += deltaTime;
             FriendPresenceState currentPresence = GetLocalPresenceState(useLobbySystem, activeLobby);
 
             if (currentPresence != _lastLocalPresence)
             {
                 _lastLocalPresence = currentPresence;
-                _lastHeartbeatTimer = 0f;
-                PingAllFriends(allFriends, useLobbySystem, activeLobby);
+                _onlineHeartbeatTimer = 0f;
+                PingActiveFriends(allFriends, useLobbySystem, activeLobby);
                 return false;
             }
 
-            if (_lastHeartbeatTimer >= HeartbeatIntervalSeconds)
+            bool evicted = false;
+            if (_onlineHeartbeatTimer >= OnlineHeartbeatIntervalSeconds)
             {
-                _lastHeartbeatTimer = 0f;
-                PingAllFriends(allFriends, useLobbySystem, activeLobby);
-                return EvictExpiredPeers();
+                _onlineHeartbeatTimer = 0f;
+                PingActiveFriends(allFriends, useLobbySystem, activeLobby);
+                evicted = EvictExpiredPeers();
             }
 
-            return false;
+            if (_offlineProbeTimer >= OfflineProbeIntervalSeconds)
+            {
+                _offlineProbeTimer = 0f;
+                ProbeOfflineFriends(allFriends, useLobbySystem, activeLobby);
+            }
+
+            return evicted;
         }
 
         public void PingFriend(string targetPuid, bool useLobbySystem, ILobby activeLobby)
@@ -98,14 +113,54 @@ namespace EOS.Friends
 
         public void PingAllFriends(IReadOnlyList<FriendModel> allFriends, bool useLobbySystem, ILobby activeLobby)
         {
+            float now = Time.unscaledTime;
             for (int i = 0; i < allFriends.Count; i++)
             {
-                FriendModel friend = allFriends[i];
-                if (!string.IsNullOrEmpty(friend.ProductUserId))
+                string puid = allFriends[i].ProductUserId;
+                if (string.IsNullOrEmpty(puid)) continue;
+
+                if (IsPeerActive(puid) || !IsInProbeCooldown(puid, now))
                 {
-                    PingFriend(friend.ProductUserId, useLobbySystem, activeLobby);
+                    PingFriend(puid, useLobbySystem, activeLobby);
                 }
             }
+        }
+
+        private void PingActiveFriends(IReadOnlyList<FriendModel> allFriends, bool useLobbySystem, ILobby activeLobby)
+        {
+            for (int i = 0; i < allFriends.Count; i++)
+            {
+                string puid = allFriends[i].ProductUserId;
+                if (!string.IsNullOrEmpty(puid) && IsPeerActive(puid))
+                {
+                    PingFriend(puid, useLobbySystem, activeLobby);
+                }
+            }
+        }
+
+        private void ProbeOfflineFriends(IReadOnlyList<FriendModel> allFriends, bool useLobbySystem, ILobby activeLobby)
+        {
+            float now = Time.unscaledTime;
+            for (int i = 0; i < allFriends.Count; i++)
+            {
+                string puid = allFriends[i].ProductUserId;
+                if (string.IsNullOrEmpty(puid) || IsPeerActive(puid) || IsInProbeCooldown(puid, now)) continue;
+
+                PingFriend(puid, useLobbySystem, activeLobby);
+            }
+        }
+
+        public bool HandlePeerDisconnected(string peerPuid)
+        {
+            if (string.IsNullOrEmpty(peerPuid)) return false;
+
+            bool hadState = _onlinePuids.Remove(peerPuid);
+            hadState |= _peerPresence.Remove(peerPuid);
+            hadState |= _peerLobbyId.Remove(peerPuid);
+            hadState |= _peerHostAddress.Remove(peerPuid);
+            _syncedDisplayNamePuids.Remove(peerPuid);
+            _probeCooldownUntil[peerPuid] = Time.unscaledTime + DisconnectProbeCooldownSeconds;
+            return hadState;
         }
 
         public void BroadcastOffline(IReadOnlyList<FriendModel> allFriends)
@@ -252,7 +307,10 @@ namespace EOS.Friends
             _peerPresence.Clear();
             _peerLobbyId.Clear();
             _peerHostAddress.Clear();
-            _lastHeartbeatTimer = 0f;
+            _probeCooldownUntil.Clear();
+            _syncedDisplayNamePuids.Clear();
+            _onlineHeartbeatTimer = 0f;
+            _offlineProbeTimer = 0f;
             _lastLocalPresence = FriendPresenceState.Offline;
         }
 
@@ -265,15 +323,20 @@ namespace EOS.Friends
                 hadState |= _peerPresence.Remove(senderPuid);
                 hadState |= _peerLobbyId.Remove(senderPuid);
                 hadState |= _peerHostAddress.Remove(senderPuid);
+                _syncedDisplayNamePuids.Remove(senderPuid);
+                _probeCooldownUntil[senderPuid] = Time.unscaledTime + DisconnectProbeCooldownSeconds;
                 _signalChannel?.ClosePeer(senderPuid);
                 return hadState;
             }
 
+            _probeCooldownUntil.Remove(senderPuid);
             bool wasFresh = IsPeerFresh(senderPuid);
             bool stateChanged = !_peerPresence.TryGetValue(senderPuid, out FriendPresenceState prevState) || prevState != state;
 
             _onlinePuids[senderPuid] = DateTime.UtcNow;
             _peerPresence[senderPuid] = state;
+
+            bool nameUpdated = TrySyncCrossPlayFriendDisplayName(senderPuid, state, signal.senderName);
 
             bool lobbyChanged = false;
             if (!string.IsNullOrEmpty(signal.lobbyId))
@@ -301,7 +364,41 @@ namespace EOS.Friends
                 }
             }
 
-            return !wasFresh || stateChanged || lobbyChanged || hostChanged;
+            return !wasFresh || stateChanged || lobbyChanged || hostChanged || nameUpdated;
+        }
+
+        private bool TrySyncCrossPlayFriendDisplayName(string senderPuid, FriendPresenceState state, string senderName)
+        {
+            if (state != FriendPresenceState.InGame || _syncedDisplayNamePuids.Contains(senderPuid))
+            {
+                return false;
+            }
+
+            if (!_friendsStore.TryGetFriend(senderPuid, out _))
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(senderName))
+            {
+                return false;
+            }
+
+            string trimmedName = senderName.Trim();
+            if (string.Equals(trimmedName, "Player", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            _syncedDisplayNamePuids.Add(senderPuid);
+
+            if (!_friendsStore.UpdateFriendDisplayName(senderPuid, trimmedName))
+            {
+                return false;
+            }
+
+            _friendsStore.Save();
+            return true;
         }
 
         private bool EvictExpiredPeers()
@@ -320,6 +417,7 @@ namespace EOS.Friends
 
             if (_expiredPeersBuffer.Count == 0) return false;
 
+            float cooldownUntil = Time.unscaledTime + DisconnectProbeCooldownSeconds;
             for (int i = 0; i < _expiredPeersBuffer.Count; i++)
             {
                 string puid = _expiredPeersBuffer[i];
@@ -327,6 +425,8 @@ namespace EOS.Friends
                 _peerPresence.Remove(puid);
                 _peerLobbyId.Remove(puid);
                 _peerHostAddress.Remove(puid);
+                _syncedDisplayNamePuids.Remove(puid);
+                _probeCooldownUntil[puid] = cooldownUntil;
                 _signalChannel?.ClosePeer(puid);
             }
 
@@ -361,6 +461,27 @@ namespace EOS.Friends
             return _peerPresence.TryGetValue(key, out FriendPresenceState peerState)
                 ? peerState
                 : FriendPresenceState.InGame;
+        }
+
+        private bool IsPeerActive(string puid)
+        {
+            return (_signalChannel != null && _signalChannel.IsPeerConnected(puid)) || IsPeerFresh(puid);
+        }
+
+        private bool IsInProbeCooldown(string puid, float now)
+        {
+            if (!_probeCooldownUntil.TryGetValue(puid, out float until))
+            {
+                return false;
+            }
+
+            if (now >= until)
+            {
+                _probeCooldownUntil.Remove(puid);
+                return false;
+            }
+
+            return true;
         }
 
         private bool IsPeerFresh(string puid)

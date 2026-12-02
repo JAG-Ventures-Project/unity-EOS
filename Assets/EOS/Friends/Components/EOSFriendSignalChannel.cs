@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using EOS.Auth;
 using EOS.Core;
 using System.Text;
@@ -16,23 +17,34 @@ namespace EOS.Friends
         private const string SocketName = "EOSFriendSignal";
         private const byte SignalChannel = 250;
         private const int MaxPacketsPerTick = 16;
+        private const float PendingHandshakeTimeoutShortSeconds = 4.5f;
+        private const float PendingHandshakeTimeoutLongSeconds = 6.5f;
 
         private readonly SocketId _socketId = new() { SocketName = SocketName };
         private readonly byte[] _receiveBuffer = new byte[P2PInterface.MAX_PACKET_SIZE];
         private readonly ArraySegment<byte> _receiveSegment;
+        private readonly HashSet<string> _establishedPeers = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, float> _pendingHandshakes = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _expiredHandshakesBuffer = new();
         private ProductUserId _reusablePeerId = new();
         private SocketId _reusableSocketId = new();
         private ulong _incomingNotificationId;
+        private ulong _establishedNotificationId;
         private ulong _closedNotificationId;
         private bool _isActive;
         private P2PInterface _p2p;
         private ProductUserId _localPuid;
+        private string _localPuidStr;
         private ReceivePacketOptions _receiveOptions;
 
         public bool IsActive => _isActive;
 
         public event Action<string, FriendSignal> OnSignalReceived;
         public event Action<string> OnSignalAcknowledged;
+        public event Action<string> OnPeerDisconnected;
+
+        public bool IsPeerConnected(string productUserId)
+            => !string.IsNullOrEmpty(productUserId) && _establishedPeers.Contains(productUserId);
 
         public EOSFriendSignalChannel()
         {
@@ -45,6 +57,9 @@ namespace EOS.Friends
 
             _p2p = EOSSDKManager.PlatformInterface?.GetP2PInterface();
             _localPuid = ConnectManager.Instance?.LocalProductUserId;
+            _localPuidStr = (_localPuid != null && _localPuid.IsValid()) ? _localPuid.ToString() : string.Empty;
+            _establishedPeers.Clear();
+            _pendingHandshakes.Clear();
             try
             {
                 var closeOptions = new CloseConnectionsOptions
@@ -67,6 +82,13 @@ namespace EOS.Friends
 
                 if (_isActive)
                 {
+                    var establishedOptions = new AddNotifyPeerConnectionEstablishedOptions
+                    {
+                        LocalUserId = _localPuid,
+                        SocketId = _socketId
+                    };
+                    _establishedNotificationId = _p2p.AddNotifyPeerConnectionEstablished(ref establishedOptions, this, OnPeerConnectionEstablished);
+
                     var closedOptions = new AddNotifyPeerConnectionClosedOptions
                     {
                         LocalUserId = _localPuid,
@@ -109,6 +131,18 @@ namespace EOS.Friends
                 }
             }
 
+            if (_establishedNotificationId != 0)
+            {
+                try
+                {
+                    _p2p.RemoveNotifyPeerConnectionEstablished(_establishedNotificationId);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[EOSFriendSignalChannel] Error unregistering established notify: {ex.Message}");
+                }
+            }
+
             if (_closedNotificationId != 0)
             {
                 try
@@ -139,11 +173,15 @@ namespace EOS.Friends
             }
 
             _incomingNotificationId = 0;
+            _establishedNotificationId = 0;
             _closedNotificationId = 0;
             _isActive = false;
             _receiveOptions = default;
             _p2p = null;
             _localPuid = null;
+            _localPuidStr = null;
+            _establishedPeers.Clear();
+            _pendingHandshakes.Clear();
         }
 
         // AI Implementation Sending Signals
@@ -195,6 +233,10 @@ namespace EOS.Friends
                 {
                     Debug.LogWarning($"[EOSFriendSignalChannel] SendPacket failed: {result}");
                 }
+                else if (!_establishedPeers.Contains(targetProductUserId) && !_pendingHandshakes.ContainsKey(targetProductUserId))
+                {
+                    _pendingHandshakes[targetProductUserId] = Time.unscaledTime + GetHandshakeTimeout(targetProductUserId);
+                }
             }
             catch (Exception ex)
             {
@@ -204,6 +246,10 @@ namespace EOS.Friends
 
         public void ClosePeer(string targetProductUserId)
         {
+
+            _establishedPeers.Remove(targetProductUserId);
+            _pendingHandshakes.Remove(targetProductUserId);
+
 
             ProductUserId targetPuid = ProductUserId.FromString(targetProductUserId);
             if (targetPuid == null || !targetPuid.IsValid())
@@ -258,6 +304,39 @@ namespace EOS.Friends
                 processed++;
                 ProcessPacket(_reusablePeerId, _receiveBuffer, (int)bytesWritten);
             }
+
+            AbortStaleHandshakes();
+        }
+
+        private void AbortStaleHandshakes()
+        {
+            if (_pendingHandshakes.Count == 0)
+            {
+                return;
+            }
+
+            float now = Time.unscaledTime;
+            _expiredHandshakesBuffer.Clear();
+            foreach (KeyValuePair<string, float> kvp in _pendingHandshakes)
+            {
+                if (now >= kvp.Value)
+                {
+                    _expiredHandshakesBuffer.Add(kvp.Key);
+                }
+            }
+
+            for (int i = 0; i < _expiredHandshakesBuffer.Count; i++)
+            {
+                ClosePeer(_expiredHandshakesBuffer[i]);
+            }
+        }
+
+        private float GetHandshakeTimeout(string targetProductUserId)
+        {
+            // Deterministic tie-breaker so two clients launching simultaneously never abort in lockstep.
+            return string.Compare(_localPuidStr, targetProductUserId, StringComparison.OrdinalIgnoreCase) < 0
+                ? PendingHandshakeTimeoutShortSeconds
+                : PendingHandshakeTimeoutLongSeconds;
         }
 
         // AI Implementation for processing incoming packets and responding with acknowledgment
@@ -330,10 +409,36 @@ namespace EOS.Friends
             }
         }
 
+        private static void OnPeerConnectionEstablished(ref OnPeerConnectionEstablishedInfo info)
+        {
+            if (info.ClientData is not EOSFriendSignalChannel channel || !channel._isActive) return;
+            if (!info.SocketId.HasValue || info.SocketId.Value.SocketName != SocketName) return;
+            if (info.RemoteUserId == null || !info.RemoteUserId.IsValid()) return;
+
+            string peerPuid = info.RemoteUserId.ToString();
+            channel._pendingHandshakes.Remove(peerPuid);
+            channel._establishedPeers.Add(peerPuid);
+        }
+
         private static void OnPeerConnectionClosed(ref OnRemoteConnectionClosedInfo info)
         {
             if (info.ClientData is not EOSFriendSignalChannel channel || !channel._isActive) return;
             if (!info.SocketId.HasValue || info.SocketId.Value.SocketName != SocketName) return;
+
+            string peerPuid = (info.RemoteUserId != null && info.RemoteUserId.IsValid())
+                ? info.RemoteUserId.ToString()
+                : null;
+            bool wasEstablished = false;
+            if (!string.IsNullOrEmpty(peerPuid))
+            {
+                wasEstablished = channel._establishedPeers.Remove(peerPuid);
+                channel._pendingHandshakes.Remove(peerPuid);
+            }
+
+            if (wasEstablished && info.Reason == ConnectionClosedReason.ClosedByPeer)
+            {
+                channel.OnPeerDisconnected?.Invoke(peerPuid);
+            }
 
             if (info.Reason != ConnectionClosedReason.ClosedByLocalUser &&
                 info.Reason != ConnectionClosedReason.ClosedByPeer &&

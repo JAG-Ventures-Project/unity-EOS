@@ -121,17 +121,7 @@ namespace EOS.Friends
                         return;
                     }
 
-                    string canonicalPuid = puid.ToString();
-                    FriendRelationStatus status = getRelationship != null ? getRelationship(canonicalPuid) : FriendRelationStatus.None;
-                    var model = new FriendModel
-                    {
-                        ProductUserId = canonicalPuid,
-                        DisplayName = "Player",
-                        Platform = LoginProvider.None,
-                        Status = status,
-                        Presence = FriendPresenceState.Online
-                    };
-                    onComplete(PlayerLookupResult.Success(trimmed, model));
+                    onComplete(PlayerLookupResult.Failure(trimmed, "Unable to verify player ID right now."));
                     return;
                 }
             }
@@ -320,40 +310,60 @@ namespace EOS.Friends
             Func<string, FriendRelationStatus> getRelationship = service._pendingRelationshipLookup;
             service.ClearPendingLookup();
 
+            if (data.ResultCode != Result.Success || service._connectHandle == null)
+            {
+                callback?.Invoke(PlayerLookupResult.Failure(identifier, "Player not found."));
+                return;
+            }
+
             ProductUserId targetPuid = ProductUserId.FromString(identifier);
+
+            bool foundAccount = false;
             string displayName = null;
             LoginProvider platform = LoginProvider.None;
 
-            if (service._connectHandle != null)
+            var copyOptions = new CopyProductUserInfoOptions { TargetUserId = targetPuid };
+            if (service._connectHandle.CopyProductUserInfo(ref copyOptions, out ExternalAccountInfo? userInfo) == Result.Success &&
+                userInfo.HasValue)
             {
-                var copyOptions = new CopyProductUserInfoOptions { TargetUserId = targetPuid };
-                if (service._connectHandle.CopyProductUserInfo(ref copyOptions, out ExternalAccountInfo? userInfo) == Result.Success &&
-                    userInfo.HasValue)
-                {
-                    displayName = userInfo.Value.DisplayName;
-                    platform = MapExternalAccountType(userInfo.Value.AccountIdType);
-                }
+                foundAccount = true;
+                displayName = userInfo.Value.DisplayName;
+                platform = MapExternalAccountType(userInfo.Value.AccountIdType);
+            }
 
-                if (string.IsNullOrEmpty(displayName))
+            if (string.IsNullOrEmpty(displayName))
+            {
+                var countOptions = new GetProductUserExternalAccountCountOptions { TargetUserId = targetPuid };
+                uint count = service._connectHandle.GetProductUserExternalAccountCount(ref countOptions);
+                for (uint i = 0; i < count; i++)
                 {
-                    var countOptions = new GetProductUserExternalAccountCountOptions { TargetUserId = targetPuid };
-                    uint count = service._connectHandle.GetProductUserExternalAccountCount(ref countOptions);
-                    for (uint i = 0; i < count; i++)
+                    var copyByIndex = new CopyProductUserExternalAccountByIndexOptions
                     {
-                        var copyByIndex = new CopyProductUserExternalAccountByIndexOptions
-                        {
-                            TargetUserId = targetPuid,
-                            ExternalAccountInfoIndex = i
-                        };
-                        if (service._connectHandle.CopyProductUserExternalAccountByIndex(ref copyByIndex, out ExternalAccountInfo? extInfo) == Result.Success &&
-                            extInfo.HasValue && !string.IsNullOrEmpty(extInfo.Value.DisplayName))
+                        TargetUserId = targetPuid,
+                        ExternalAccountInfoIndex = i
+                    };
+                    if (service._connectHandle.CopyProductUserExternalAccountByIndex(ref copyByIndex, out ExternalAccountInfo? extInfo) == Result.Success &&
+                        extInfo.HasValue)
+                    {
+                        foundAccount = true;
+                        if (!string.IsNullOrEmpty(extInfo.Value.DisplayName))
                         {
                             displayName = extInfo.Value.DisplayName;
                             platform = MapExternalAccountType(extInfo.Value.AccountIdType);
                             break;
                         }
+                        if (platform == LoginProvider.None)
+                        {
+                            platform = MapExternalAccountType(extInfo.Value.AccountIdType);
+                        }
                     }
                 }
+            }
+
+            if (!foundAccount)
+            {
+                callback?.Invoke(PlayerLookupResult.Failure(identifier, "Player not found."));
+                return;
             }
 
             if (string.IsNullOrEmpty(displayName))
@@ -361,7 +371,7 @@ namespace EOS.Friends
                 displayName = "Player";
             }
 
-            string canonicalPuid = targetPuid != null && targetPuid.IsValid() ? targetPuid.ToString() : identifier;
+            string canonicalPuid = targetPuid.ToString();
             FriendRelationStatus status = getRelationship != null ? getRelationship(canonicalPuid) : FriendRelationStatus.None;
             var model = new FriendModel
             {

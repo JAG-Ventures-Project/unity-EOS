@@ -1,4 +1,3 @@
-using System.Collections;
 using EOS.Auth;
 using TMPro;
 using UnityEngine;
@@ -71,8 +70,6 @@ namespace EOS.Friends
 
         private FriendsTabType _currentTab = FriendsTabType.Friends;
         private FriendsFilterType _currentFriendsFilter = FriendsFilterType.Platform;
-        private Coroutine _pingCoroutine;
-        private readonly WaitForSeconds _pingWait = new(10f);
         private RectTransform _rectTransform;
         private Vector2 _lastCanvasSize;
         private bool _isHandlingDimensionChange;
@@ -244,12 +241,6 @@ namespace EOS.Friends
         {
             if (Instance != this) return;
 
-            if (_pingCoroutine != null)
-            {
-                StopCoroutine(_pingCoroutine);
-                _pingCoroutine = null;
-            }
-
             UnsubscribeServices();
             _friendsListView.ClearSelection();
         }
@@ -324,26 +315,16 @@ namespace EOS.Friends
             _searchPresenter.PopulateTab(_currentTab, _currentFriendsFilter);
             UpdateNotificationBadge();
             _friendsService.RefreshFriends(RefreshBadgeAndVisibleList);
-            FriendsManager.Instance.PingAllFriends();
         }
 
         public void OpenOverlay()
         {
             _panelView.Open();
             RefreshSocialData();
-
-            if (_pingCoroutine != null) StopCoroutine(_pingCoroutine);
-            _pingCoroutine = StartCoroutine(PeriodicPingRoutine());
         }
 
         public void CloseOverlay()
         {
-            if (_pingCoroutine != null)
-            {
-                StopCoroutine(_pingCoroutine);
-                _pingCoroutine = null;
-            }
-
             _panelView.Close(HandleClearSelection);
         }
 
@@ -365,15 +346,6 @@ namespace EOS.Friends
         {
             int count = _friendsService.IncomingRequests.Count + _lobbyInviteService.PendingInvites.Count;
             _panelView.UpdateNotificationBadge(count);
-        }
-
-        private IEnumerator PeriodicPingRoutine()
-        {
-            while (_panelView.IsOpen)
-            {
-                yield return _pingWait;
-                FriendsManager.Instance.PingAllFriends();
-            }
         }
 
         private void HandleClearSelection() => _friendsListView.ClearSelection();

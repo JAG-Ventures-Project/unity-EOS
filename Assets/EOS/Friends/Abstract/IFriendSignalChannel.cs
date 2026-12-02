@@ -14,6 +14,10 @@ namespace EOS.Friends
         /// <summary>Raised when the remote player confirmed receipt of a signal we sent. Argument: signal id.</summary>
         event Action<string> OnSignalAcknowledged;
 
+        /// <summary>Raised when an established peer closes the P2P signal connection. Argument: remote ProductUserId.</summary>
+        event Action<string> OnPeerDisconnected;
+
+        bool IsPeerConnected(string productUserId);
         void Start();
         void Stop();
         void Send(string targetProductUserId, FriendSignal signal);

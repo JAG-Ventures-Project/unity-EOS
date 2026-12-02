@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using EOS.Auth;
 using System.Collections.Generic;
 
@@ -22,6 +22,7 @@ namespace EOS.Friends
 
         bool AddFriend(string productUserId, string displayName, LoginProvider platform);
         bool RemoveFriend(string productUserId);
+        bool UpdateFriendDisplayName(string productUserId, string displayName);
         bool BlockPlayer(string productUserId, string displayName, LoginProvider platform);
         bool UnblockPlayer(string productUserId);
         bool IsFriend(string productUserId);

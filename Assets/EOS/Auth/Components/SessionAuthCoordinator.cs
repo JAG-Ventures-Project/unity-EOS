@@ -14,7 +14,11 @@ namespace EOS.Auth
         public static event Action OnLoggedOut;
         public static Action<Action> BeforeLogoutAsync;
 
+        private const float LogoutFlushDelaySeconds = 0.2f;
+
         private static Action<bool, string> _pendingLogoutComplete;
+        private static float _logoutFlushDeadline;
+        private static bool _isWaitingLogoutFlush;
 
         /// <summary>
         /// Checks launcher arguments, remembered Epic credentials, or Steam for automatic silent login.
@@ -69,6 +73,7 @@ namespace EOS.Auth
         public static void LogoutAll(Action<bool, string> onComplete = null)
         {
             _pendingLogoutComplete = onComplete;
+            _logoutFlushDeadline = Time.unscaledTime + LogoutFlushDelaySeconds;
             OnBeforeLogout?.Invoke();
 
             if (BeforeLogoutAsync != null)
@@ -85,12 +90,37 @@ namespace EOS.Auth
         {
             if (ConnectManager.Instance != null && ConnectManager.Instance.IsLoggedIn)
             {
-                ConnectManager.Instance.Logout(HandleConnectLogoutComplete);
+                // Allow a brief EOS tick window so pre-logout P2P offline broadcasts flush before Connect logout revokes the session.
+                EOSPlatformService service = EOSSDKManager.Instance != null ? EOSSDKManager.Instance.Service : null;
+                if (Time.unscaledTime < _logoutFlushDeadline)
+                {
+                    if (!_isWaitingLogoutFlush)
+                    {
+                        _isWaitingLogoutFlush = true;
+                        service.OnTick += HandleLogoutFlushTick;
+                    }
+                    return;
+                }
+
+                ExecuteConnectLogout();
             }
             else
             {
                 ContinueAuthLogout();
             }
+        }
+
+        private static void HandleLogoutFlushTick()
+        {
+            _isWaitingLogoutFlush = false;
+            EOSSDKManager.Instance.Service.OnTick -= HandleLogoutFlushTick;
+
+            ExecuteConnectLogout();
+        }
+
+        private static void ExecuteConnectLogout()
+        {
+            ConnectManager.Instance.Logout(HandleConnectLogoutComplete);
         }
 
         private static void HandleConnectLogoutComplete(bool success, string error)

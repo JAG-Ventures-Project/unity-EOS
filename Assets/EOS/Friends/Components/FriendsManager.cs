@@ -141,6 +141,7 @@ namespace EOS.Friends
             {
                 _signalChannel.OnSignalReceived += OnSignalReceived;
                 _signalChannel.OnSignalAcknowledged += _relationshipService.OnSignalAcknowledged;
+                _signalChannel.OnPeerDisconnected += HandlePeerDisconnected;
             }
 
             ConnectManager.OnLoginSuccess += HandleConnectLoginSuccess;
@@ -238,6 +239,7 @@ namespace EOS.Friends
         {
             BuildUnifiedFriendsList();
             FlushOutbox();
+            _presenceService.SyncLocalPresence(UseLobbySystem, ActiveLobby);
             PingAllFriends();
             IsRefreshing = false;
 
@@ -754,9 +756,19 @@ namespace EOS.Friends
             }
         }
 
+        private void HandlePeerDisconnected(string peerPuid)
+        {
+            if (_presenceService.HandlePeerDisconnected(peerPuid))
+            {
+                RebuildAndNotify();
+            }
+        }
+
         private void HandleLoggedOut()
         {
             _isInitialized = false;
+            IsRefreshing = false;
+            _pendingRefreshComplete = null;
             EOSSDKManager.Instance.Service.OnTick -= HandleTick;
 
             if (_lobby != null)
@@ -798,6 +810,7 @@ namespace EOS.Friends
             {
                 _signalChannel.OnSignalReceived -= OnSignalReceived;
                 _signalChannel.OnSignalAcknowledged -= _relationshipService.OnSignalAcknowledged;
+                _signalChannel.OnPeerDisconnected -= HandlePeerDisconnected;
             }
 
             _inviteService?.Dispose();
