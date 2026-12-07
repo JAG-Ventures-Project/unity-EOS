@@ -115,6 +115,7 @@ namespace EOS.Lobby
             NetworkService.Current.OnUnexpectedClientDisconnect -= HandleUnexpectedClientDisconnect;
             NetworkService.Current.OnUnexpectedClientDisconnect += HandleUnexpectedClientDisconnect;
 
+            _lobby.MaxLobbyMembers = maxLobbyMembers;
             _lobby.AllowJoinInProgress = allowJoinInProgress;
             _lobby.UseShortJoinCode = useShortJoinCode;
 
@@ -195,6 +196,7 @@ namespace EOS.Lobby
         private void OnCreateLobbyButtonClicked()
         {
             SetMenuButtonsInteractable(false);
+            _lobby.MaxLobbyMembers = maxLobbyMembers;
             _lobby.AllowJoinInProgress = allowJoinInProgress;
             _lobby.UseShortJoinCode = useShortJoinCode;
             _lobby.CreateLobby(maxLobbyMembers);
@@ -457,7 +459,7 @@ namespace EOS.Lobby
 
         private void UpdateMemberCountDisplay()
         {
-            memberCountText.SetText("{0} / {1}", _lobby.CurrentMemberCount, maxLobbyMembers);
+            memberCountText.SetText("{0} / {1}", _lobby.CurrentMemberCount, _lobby.CurrentMaxMembers);
         }
 
         #region Player Cards Management

@@ -48,6 +48,7 @@ namespace EOS.Friends
         void DeclineJoinRequest(string productUserId, Action<bool, string> onComplete = null);
         bool IsPlayerInSameLobbyOrGame(FriendModel friend);
         LobbyInviteModel GetPendingInviteForFriend(FriendModel friend);
+        Texture2D ResolveAvatarTexture(string productUserId);
         void Shutdown();
     }
 }

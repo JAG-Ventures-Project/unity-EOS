@@ -11,6 +11,7 @@ namespace EOS.Core
         bool IsClientConnected { get; }
         bool IsClientActive { get; }
         bool AutoRejoinMatch { get; }
+        int MaxConnections { get; set; }
 
         event Action OnUnexpectedClientDisconnect;
 

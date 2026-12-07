@@ -422,6 +422,7 @@ public bool UpdateAndCheckReadyStatus()
     if (detailsHandle.CopyInfo(ref copyInfoOptions, out LobbyDetailsInfo? info) == Result.Success && info.HasValue)
     {
         ownerUserId = info.Value.LobbyOwnerUserId;
+        _state.CurrentMaxMembers = info.Value.MaxMembers;
     }
 
     bool allReady = true;

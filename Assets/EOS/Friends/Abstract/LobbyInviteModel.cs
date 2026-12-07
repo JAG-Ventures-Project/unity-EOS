@@ -11,11 +11,7 @@ namespace EOS.Friends
         public string JoinCode { get; set; }
         public string InviterDisplayName { get; set; }
         public ProductUserId InviterUserId { get; set; }
-        public uint AvailableSlots { get; set; }
-        public uint MaxMembers { get; set; }
         public DateTime ReceivedAt { get; set; }
         public bool IsDirectP2P => !string.IsNullOrEmpty(HostAddress) && string.IsNullOrEmpty(LobbyId);
-
-        public bool IsFull => AvailableSlots == 0;
     }
 }

@@ -416,6 +416,13 @@ namespace EOS.Friends
 
             // 5. Incoming Join Requests & Friend Requests
             _inviteHandler.CopyIncomingJoinRequestsTo(_incomingRequests);
+            for (int i = 0; i < _incomingRequests.Count; i++)
+            {
+                if (_incomingRequests[i].AvatarTexture == null)
+                {
+                    _incomingRequests[i].AvatarTexture = ResolveAvatarTexture(_incomingRequests[i].ProductUserId);
+                }
+            }
 
             var incoming = _friendsStore.PendingIncoming;
             for (int i = 0; i < incoming.Count; i++)
@@ -428,7 +435,7 @@ namespace EOS.Friends
                     Platform = (LoginProvider)req.platform,
                     Status = FriendRelationStatus.PendingIncoming,
                     Presence = FriendPresenceState.Online,
-                    AvatarTexture = null
+                    AvatarTexture = ResolveAvatarTexture(req.productUserId)
                 });
             }
 
@@ -774,7 +781,7 @@ namespace EOS.Friends
             RaiseNotification(FriendNotificationType.LobbyInvite, senderPuid, invite.InviterDisplayName);
         }
 
-        private Texture2D ResolveAvatarTexture(string puid)
+        public Texture2D ResolveAvatarTexture(string puid)
         {
             if (string.IsNullOrEmpty(puid)) return null;
 

@@ -34,6 +34,11 @@ namespace EOS.P2P
         bool INetworkSessionService.IsClientConnected => NetworkClient.isConnected;
         bool INetworkSessionService.IsClientActive => NetworkClient.active;
         bool INetworkSessionService.AutoRejoinMatch => autoRejoinMatch;
+        int INetworkSessionService.MaxConnections
+        {
+            get => maxConnections;
+            set => maxConnections = Mathf.Max(1, value);
+        }
         void INetworkSessionService.StartHost(string targetScene) => StartEosHost(targetScene);
         void INetworkSessionService.StartClient(string hostAddress) => StartEosClient(hostAddress);
         void INetworkSessionService.StopNetwork() => StopNetwork();
@@ -61,7 +66,7 @@ namespace EOS.P2P
             base.Awake();
             if (singleton != this)
             {
-                return;
+                DestroyImmediate(this);
             }
 
             TryGetComponent(out _eosTransport);
@@ -422,6 +427,7 @@ namespace EOS.P2P
         bool INetworkSessionService.IsClientConnected => false;
         bool INetworkSessionService.IsClientActive => false;
         bool INetworkSessionService.AutoRejoinMatch => false;
+        int INetworkSessionService.MaxConnections { get; set; }
         void INetworkSessionService.StartHost(string targetScene) => StartEosHost(targetScene);
         void INetworkSessionService.StartClient(string hostAddress) => StartEosClient(hostAddress);
         void INetworkSessionService.StopNetwork() => StopNetwork();

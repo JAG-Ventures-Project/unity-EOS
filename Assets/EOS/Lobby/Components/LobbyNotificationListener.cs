@@ -131,9 +131,7 @@ namespace EOS.Lobby
                 InviterUserId = ownerId,
                 InviterDisplayName = hostName,
                 JoinCode = joinCode,
-                HostAddress = hostAddress,
-                AvailableSlots = info.HasValue ? info.Value.AvailableSlots : 0,
-                MaxMembers = info.HasValue ? info.Value.MaxMembers : 0
+                HostAddress = hostAddress
             };
 
             detailsHandle.Release();

@@ -67,6 +67,9 @@ namespace EOS.Lobby
             _state.LocalProductUserId = ConnectManager.Instance?.LocalProductUserId;
             Assert.IsNotNull(_state.LocalProductUserId, "[LobbyManager] LocalProductUserId must not be null.");
 
+            _state.CurrentMaxMembers = maxMembers;
+            NetworkService.Current.MaxConnections = (int)maxMembers;
+
             var createOptions = new CreateLobbyOptions
             {
                 LocalUserId = _state.LocalProductUserId,

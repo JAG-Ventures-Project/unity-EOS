@@ -39,6 +39,7 @@ namespace EOS.Core
                 return;
             }
 
+            CancelTicket();
             _pendingTicketCallback = onComplete;
             _ticketCallback ??= Callback<GetTicketForWebApiResponse_t>.Create(OnSteamTicketReceived);
 
@@ -53,6 +54,11 @@ namespace EOS.Core
 
         private void OnSteamTicketReceived(GetTicketForWebApiResponse_t result)
         {
+            if (result.m_hAuthTicket != _ticket)
+            {
+                return;
+            }
+
             var callback = _pendingTicketCallback;
             _pendingTicketCallback = null;
 

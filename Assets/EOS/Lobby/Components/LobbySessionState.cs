@@ -15,6 +15,8 @@ namespace EOS.Lobby
         public string CurrentLobbyId { get; set; }
         public string CurrentJoinCode { get; set; }
         public int CurrentMemberCount { get; set; }
+        public uint CurrentMaxMembers { get; set; }
+        public uint MaxLobbyMembers { get; set; } = 4;
         public bool IsLobbyOwner { get; set; }
         public bool AreAllJoinersReady { get; set; }
         public bool IsCleaningOrphan { get; set; }
@@ -66,6 +68,7 @@ namespace EOS.Lobby
             CurrentJoinCode = null;
             IsLobbyOwner = false;
             CurrentMemberCount = 0;
+            CurrentMaxMembers = 0;
             AreAllJoinersReady = false;
             CurrentHostAddress = null;
             HasGameStarted = false;

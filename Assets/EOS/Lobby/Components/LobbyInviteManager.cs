@@ -76,7 +76,7 @@ namespace EOS.Lobby
             if (!_isCreatingLobby)
             {
                 _isCreatingLobby = true;
-                _lobby.CreateLobby(4, HandleCreateLobbyForInvitesCallback);
+                _lobby.CreateLobby(_lobby.MaxLobbyMembers, HandleCreateLobbyForInvitesCallback);
             }
         }
 
@@ -94,13 +94,34 @@ namespace EOS.Lobby
                 return;
             }
 
-            // Lobby successfully created; dispatch invites to all queued friends
+            // Lobby successfully created; if host is already in a match, mark match started first so
+            // SendInvite whitelists invited friends without overriding AllowJoinInProgress.
             if (NetworkService.Current.IsServerActive)
             {
-                _lobby.AllowJoinInProgress = true;
-                _lobby.StartGame();
+                _lobby.StartGame(HandleStartGameForInvitesCallback);
+                return;
             }
 
+            DispatchPendingOutgoingInvites();
+        }
+
+        private void HandleStartGameForInvitesCallback(bool success, string error)
+        {
+            if (!success)
+            {
+                for (int i = 0; i < _pendingOutgoingQueue.Count; i++)
+                {
+                    _pendingOutgoingQueue[i].OnComplete?.Invoke(false, $"Failed to start match lobby: {error}");
+                }
+                _pendingOutgoingQueue.Clear();
+                return;
+            }
+
+            DispatchPendingOutgoingInvites();
+        }
+
+        private void DispatchPendingOutgoingInvites()
+        {
             for (int i = 0; i < _pendingOutgoingQueue.Count; i++)
             {
                 PendingOutgoingInvite item = _pendingOutgoingQueue[i];
@@ -118,20 +139,12 @@ namespace EOS.Lobby
         {
             Assert.IsFalse(string.IsNullOrEmpty(inviteId), "[LobbyInviteManager] inviteId must not be null or empty.");
 
-            if (_invitesById.TryGetValue(inviteId, out LobbyInviteModel invite))
+            if (_invitesById.TryGetValue(inviteId, out LobbyInviteModel invite) &&
+                invite.InviterUserId != null && _friendsStore.IsBlocked(invite.InviterUserId.ToString()))
             {
-                if (invite.InviterUserId != null && _friendsStore.IsBlocked(invite.InviterUserId.ToString()))
-                {
-                    DeclineInvite(inviteId, null);
-                    onComplete?.Invoke(false, "Cannot accept an invite from a blocked player.");
-                    return;
-                }
-
-                if (invite.IsFull)
-                {
-                    onComplete?.Invoke(false, "Lobby is full.");
-                    return;
-                }
+                DeclineInvite(inviteId, null);
+                onComplete?.Invoke(false, "Cannot accept an invite from a blocked player.");
+                return;
             }
 
             // Flush and save cloud cross-play data before switching lobbies
@@ -278,8 +291,6 @@ namespace EOS.Lobby
                 JoinCode = data.JoinCode,
                 InviterDisplayName = inviterName,
                 InviterUserId = data.InviterUserId,
-                AvailableSlots = data.AvailableSlots,
-                MaxMembers = data.MaxMembers,
                 ReceivedAt = DateTime.UtcNow
             };
 
@@ -310,8 +321,6 @@ namespace EOS.Lobby
             }
 
             OnInviteReceived?.Invoke(inviteModel);
-
-            NotificationManager.Show($"{inviteModel.InviterDisplayName} invited you to a room.", NotificationType.Normal);
         }
 
         public void Dispose()

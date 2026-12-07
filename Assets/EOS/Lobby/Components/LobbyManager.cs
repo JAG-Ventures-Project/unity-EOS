@@ -35,6 +35,19 @@ namespace EOS.Lobby
         public string CurrentLobbyId => _state.CurrentLobbyId;
         public string CurrentJoinCode => _state.CurrentJoinCode;
         public int CurrentMemberCount => _state.CurrentMemberCount;
+        public uint CurrentMaxMembers => _state.CurrentMaxMembers > 0 ? _state.CurrentMaxMembers : _state.MaxLobbyMembers;
+        public uint MaxLobbyMembers
+        {
+            get => _state.MaxLobbyMembers;
+            set
+            {
+                _state.MaxLobbyMembers = Math.Max(1u, value);
+                if (_boundNetworkService != null)
+                {
+                    _boundNetworkService.MaxConnections = (int)_state.MaxLobbyMembers;
+                }
+            }
+        }
         public bool IsInLobby => _state.IsInLobby;
         public bool IsLobbyOwner => _state.IsLobbyOwner;
         public bool AreAllJoinersReady => _state.AreAllJoinersReady;
@@ -159,6 +172,7 @@ namespace EOS.Lobby
             _boundNetworkService.OnUnexpectedClientDisconnect += HandleNetworkDisconnect;
             _boundNetworkService.ConnectionValidator = ValidateIncomingP2PConnection;
             AllowAutoRejoin = _boundNetworkService.AutoRejoinMatch;
+            _boundNetworkService.MaxConnections = (int)CurrentMaxMembers;
         }
 
         private void HandleLobbyCreated(string code) => OnLobbyCreated?.Invoke(code);

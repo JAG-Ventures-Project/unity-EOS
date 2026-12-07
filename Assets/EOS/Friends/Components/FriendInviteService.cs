@@ -382,7 +382,6 @@ namespace EOS.Friends
                     if (_friendsStore.IsBlocked(senderPuid)) return;
                     _getLobbyInviteService()?.RemoveInviteFromPlayer(senderPuid);
                     string requesterName = string.IsNullOrWhiteSpace(signal.senderName) ? "Player" : signal.senderName;
-                    NotificationManager.Show($"{requesterName} requested to join your match!", NotificationType.Normal);
                     _incomingJoinRequests[senderPuid] = new FriendModel
                     {
                         ProductUserId = senderPuid,
@@ -513,8 +512,6 @@ namespace EOS.Friends
                 JoinCode = null,
                 InviterDisplayName = inviterName,
                 InviterUserId = ProductUserId.FromString(senderPuid),
-                AvailableSlots = 4,
-                MaxMembers = 4,
                 ReceivedAt = DateTime.UtcNow
             };
 

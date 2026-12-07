@@ -10,6 +10,8 @@ namespace EOS.Lobby
         string CurrentJoinCode { get; }
         string CurrentHostAddress { get; }
         int CurrentMemberCount { get; }
+        uint CurrentMaxMembers { get; }
+        uint MaxLobbyMembers { get; set; }
         bool IsInLobby { get; }
         bool IsLobbyOwner { get; }
         bool AreAllJoinersReady { get; }

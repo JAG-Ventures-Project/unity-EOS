@@ -142,7 +142,6 @@ namespace EOS.Friends
             }
 
             OnInviteReceived?.Invoke(invite);
-            NotificationManager.Show($"{invite.InviterDisplayName} invited you to play!", NotificationType.Normal);
         }
 
         public void ClearAllInvites()

@@ -13,7 +13,6 @@ namespace EOS.Test.Lobby
     [DisallowMultipleComponent]
     public class LobbyShortCodeGenerator : MonoBehaviour
     {
-        [SerializeField] private bool useShortCode = true;
         [SerializeField] private int codeLength = 5;
         private const string CodeCharacters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -24,6 +23,7 @@ namespace EOS.Test.Lobby
 
         private void OnValidate()
         {
+            codeLength = Math.Max(1, codeLength);
             if (Application.isPlaying)
             {
                 ApplySetting();
@@ -32,20 +32,7 @@ namespace EOS.Test.Lobby
 
         private void ApplySetting()
         {
-            if (useShortCode)
-            {
-                LobbyManager.CustomJoinCodeGenerator = GenerateShortCode;
-            }
-            else if (LobbyManager.CustomJoinCodeGenerator == GenerateShortCode ||
-                     LobbyManager.CustomJoinCodeGenerator == GenerateDefaultShortCode)
-            {
-                LobbyManager.CustomJoinCodeGenerator = null;
-            }
-
-            if (LobbyManager.Instance != null)
-            {
-                LobbyManager.Instance.UseShortJoinCode = useShortCode;
-            }
+            LobbyManager.CustomJoinCodeGenerator = GenerateShortCode;
         }
 
         private void OnDestroy()

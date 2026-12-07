@@ -165,7 +165,8 @@ namespace EOS.Friends
             statusText.text = "Let's Play Together!";
             statusText.color = inGameColor;
 
-            UpdateAvatarDisplay(null);
+            string inviterPuid = invite.InviterUserId != null ? invite.InviterUserId.ToString() : null;
+            UpdateAvatarDisplay(friendsService.ResolveAvatarTexture(inviterPuid));
             ActivateActionMenu(FriendsTabType.Notifications, friendsService);
         }
 
