@@ -21,6 +21,7 @@ namespace EOS.P2P
         [SerializeField] private bool autoRejoinMatch = true;
 
         private bool _isVoluntaryDisconnect;
+        private Coroutine _switchHostCoroutine;
 
         public static EOSNetworkManager Instance => singleton as EOSNetworkManager;
 
@@ -103,6 +104,7 @@ namespace EOS.P2P
 
         public void StartEosHost(string targetScene = null)
         {
+            CancelSwitchHostRoutine();
             onlineScene = targetScene;
             StartHost();
         }
@@ -115,9 +117,11 @@ namespace EOS.P2P
                 return;
             }
 
-            if (NetworkServer.active || NetworkClient.active)
+            CancelSwitchHostRoutine();
+
+            if (NetworkServer.active || NetworkClient.active || (_eosTransport != null && (_eosTransport.ClientActive() || _eosTransport.ServerActive())))
             {
-                StartCoroutine(SwitchHostRoutine(hostProductUserId));
+                _switchHostCoroutine = StartCoroutine(SwitchHostRoutine(hostProductUserId));
                 return;
             }
 
@@ -126,6 +130,16 @@ namespace EOS.P2P
         }
 
         public void ConnectToHost(string hostProductUserId) => StartEosClient(hostProductUserId);
+
+        private void CancelSwitchHostRoutine()
+        {
+            if (_switchHostCoroutine != null)
+            {
+                StopCoroutine(_switchHostCoroutine);
+                _switchHostCoroutine = null;
+                _isVoluntaryDisconnect = false;
+            }
+        }
 
         private System.Collections.IEnumerator SwitchHostRoutine(string hostProductUserId)
         {
@@ -169,11 +183,16 @@ namespace EOS.P2P
             {
                 NetworkServer.Shutdown();
             }
+            if (_eosTransport.ClientActive() || _eosTransport.ServerActive())
+            {
+                _eosTransport.Shutdown();
+            }
 
             yield return null;
 
             offlineScene = savedOfflineScene;
             _isVoluntaryDisconnect = false;
+            _switchHostCoroutine = null;
 
             networkAddress = hostProductUserId;
             StartClient();
@@ -181,6 +200,7 @@ namespace EOS.P2P
 
         public void StopNetwork()
         {
+            CancelSwitchHostRoutine();
             _isVoluntaryDisconnect = true;
             if (NetworkServer.active && NetworkClient.isConnected)
             {
@@ -196,6 +216,11 @@ namespace EOS.P2P
                 {
                     StopServer();
                 }
+            }
+
+            if (_eosTransport.ClientActive() || _eosTransport.ServerActive())
+            {
+                _eosTransport.Shutdown();
             }
 
             if (!string.IsNullOrEmpty(offlineScene))
@@ -251,6 +276,7 @@ namespace EOS.P2P
                 return;
             }
 
+            Debug.LogWarning($"[EOSNetworkManager] Unexpected client disconnect from host '{networkAddress}'.");
             OnUnexpectedClientDisconnect?.Invoke();
         }
 

@@ -20,7 +20,7 @@ namespace EOS.Lobby
         private const float InitialProbeDelaySeconds = 1.5f;
         private const float ProbeIntervalSeconds = 3.0f;
         private const float OfflineCheckIntervalSeconds = 1.0f;
-        private const int MaxConsecutiveMirrorFailures = 1;
+        private const int MaxConsecutiveMirrorFailures = 2;
 
         private readonly LobbySessionState _state;
         private readonly LobbySessionService _sessions;
@@ -87,11 +87,14 @@ namespace EOS.Lobby
                 _consecutiveMirrorFailures++;
                 if (_consecutiveMirrorFailures >= MaxConsecutiveMirrorFailures)
                 {
+                    Debug.LogError($"[LobbyRejoinService] Mirror connection failed {_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures} times. Giving up auto-rejoin.");
                     FinishAutoRejoin(clearPreferences: true, leaveLobbyIfConnected: true, "Unable to reconnect to the match host.");
                     return;
                 }
 
+                Debug.LogWarning($"[LobbyRejoinService] Mirror connection attempt {_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures} failed. Retrying in {ProbeIntervalSeconds:F1}s...");
                 _nextProbeTime = Time.unscaledTime + ProbeIntervalSeconds;
+                OnAutoRejoinStateChanged?.Invoke(true, $"Connection failed. Retrying ({_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures})...");
                 return;
             }
 
@@ -376,7 +379,7 @@ namespace EOS.Lobby
                 return;
             }
 
-            if (!NetworkService.Current.IsClientActive && !NetworkService.Current.IsClientConnected)
+            if (!NetworkService.Current.IsClientConnected)
             {
                 Debug.Log($"[LobbyRejoinService] Internet/lobby reachable. Auto-reconnecting to host {hostAddress}...");
                 NetworkService.Current.StartClient(hostAddress);

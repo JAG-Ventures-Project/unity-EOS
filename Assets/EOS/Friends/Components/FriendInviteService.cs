@@ -21,6 +21,7 @@ namespace EOS.Friends
         private readonly Func<ILobby> _getActiveLobby;
         private readonly Func<ILobbyInviteService> _getLobbyInviteService;
         private readonly Action _notifyListChanged;
+        private readonly Action<FriendNotificationType, string, string> _onNotificationReceived;
 
         private readonly Dictionary<string, FriendModel> _incomingJoinRequests = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _pendingOutgoingJoinRequests = new(StringComparer.OrdinalIgnoreCase);
@@ -44,7 +45,8 @@ namespace EOS.Friends
             Func<bool> getUseLobbySystem,
             Func<ILobby> getActiveLobby,
             Func<ILobbyInviteService> getLobbyInviteService,
-            Action notifyListChanged)
+            Action notifyListChanged,
+            Action<FriendNotificationType, string, string> onNotificationReceived = null)
         {
             _friendsStore = friendsStore;
             _signalChannel = signalChannel;
@@ -54,6 +56,7 @@ namespace EOS.Friends
             _getActiveLobby = getActiveLobby;
             _getLobbyInviteService = getLobbyInviteService;
             _notifyListChanged = notifyListChanged;
+            _onNotificationReceived = onNotificationReceived;
         }
 
         public void InviteFriend(FriendModel friend, Action<bool, string> onComplete = null)
@@ -376,18 +379,21 @@ namespace EOS.Friends
             switch (signal.type)
             {
                 case FriendSignalType.JoinRequest:
+                    if (_friendsStore.IsBlocked(senderPuid)) return;
                     _getLobbyInviteService()?.RemoveInviteFromPlayer(senderPuid);
-                    NotificationManager.Show($"{signal.senderName} requested to join your match!", NotificationType.Normal);
+                    string requesterName = string.IsNullOrWhiteSpace(signal.senderName) ? "Player" : signal.senderName;
+                    NotificationManager.Show($"{requesterName} requested to join your match!", NotificationType.Normal);
                     _incomingJoinRequests[senderPuid] = new FriendModel
                     {
                         ProductUserId = senderPuid,
-                        DisplayName = signal.senderName,
+                        DisplayName = requesterName,
                         Platform = (LoginProvider)signal.senderPlatform,
                         Status = FriendRelationStatus.PendingIncoming,
                         Presence = FriendPresenceState.Online,
                         IsJoinRequest = true
                     };
                     _notifyListChanged.Invoke();
+                    _onNotificationReceived?.Invoke(FriendNotificationType.JoinRequest, senderPuid, requesterName);
                     break;
 
                 case FriendSignalType.JoinRequestAccepted:

@@ -281,8 +281,16 @@ namespace EOS.Lobby
 
         private void HandleOnGameStarted(string hostAddress)
         {
-            if (NetworkService.Current.IsClientActive || NetworkService.Current.IsClientConnected)
+            if (NetworkService.Current.IsClientConnected)
             {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(hostAddress))
+            {
+                Debug.LogError("[LobbyUIManager] Cannot join started match: host address is empty.");
+                RestoreInLobbyUI();
+                NotificationManager.Show("Failed to start match: host address unavailable.", NotificationType.Error);
                 return;
             }
 
@@ -381,6 +389,16 @@ namespace EOS.Lobby
                 return;
             }
 
+            if (_lobby.IsInLobby && !_lobby.HasGameStarted)
+            {
+                RestoreInLobbyUI();
+            }
+            else if (!_lobby.IsInLobby)
+            {
+                SetPanelState(isInLobby: false);
+                SetMenuButtonsInteractable(true);
+            }
+
             NotificationManager.Show("Disconnected from server.", NotificationType.Warning);
         }
 
@@ -402,6 +420,11 @@ namespace EOS.Lobby
                 RestoreInLobbyUI();
             }
             else if (!_lobby.IsInLobby)
+            {
+                SetPanelState(isInLobby: false);
+                SetMenuButtonsInteractable(true);
+            }
+            else if (!NetworkService.Current.IsClientConnected && !NetworkService.Current.IsClientActive)
             {
                 SetPanelState(isInLobby: false);
                 SetMenuButtonsInteractable(true);

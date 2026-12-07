@@ -19,6 +19,7 @@ namespace EOS.Friends
 
         event Action OnFriendsListUpdated;
         event Action<string, Texture2D> OnFriendAvatarLoaded;
+        event Action<FriendNotification> OnNotificationReceived;
 
         void Initialize();
         void RefreshFriends(Action onComplete = null);

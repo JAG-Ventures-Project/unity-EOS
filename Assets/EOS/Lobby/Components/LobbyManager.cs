@@ -180,7 +180,25 @@ namespace EOS.Lobby
                 return true;
             }
 
-            return _state.IsRejoinAllowed(productUserId);
+            if (_state.IsRejoinAllowed(productUserId))
+            {
+                return true;
+            }
+
+            // Fallback: allow users currently in the active EOS lobby even if they joined right as StartGame snapshotted.
+            ProductUserId puid = ProductUserId.FromString(productUserId);
+            if (puid != null && puid.IsValid() && _state.TryCopyCurrentDetails(_lobbyHandle, out LobbyDetails details))
+            {
+                bool isMember = LobbySessionState.IsUserMemberOfLobby(details, puid);
+                details.Release();
+                if (isMember)
+                {
+                    _state.AllowedRejoiners.Add(productUserId);
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void HandleLobbyDisconnected(string error)

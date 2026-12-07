@@ -128,7 +128,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Mirror::Mirror.NetworkIdentity
   sceneId: 0
-  _assetId: 0
+  _assetId: 3303941781
   serverOnly: 0
   visibility: 0
   hasSpawned: 0
@@ -186,3 +186,6 @@ MonoBehaviour:
   _rotationSpeed: 8
   _hoverFrequency: 2
   _hoverAmplitude: 0.12
+  _meshRenderer: {fileID: 5418358614538031978}
+  _collider: {fileID: 2413356296494284863}
+  _networkTransform: {fileID: 1394026352959755961}

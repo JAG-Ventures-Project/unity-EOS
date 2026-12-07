@@ -26,16 +26,26 @@ namespace EpicTransport
         [SerializeField]
         public PacketReliability[] Channels = new PacketReliability[2] { PacketReliability.ReliableOrdered, PacketReliability.UnreliableUnordered };
 
-        [Tooltip("Timeout for connecting in seconds.")]
-        public int timeout = 8;
+        [Tooltip("Timeout per connection handshake phase in seconds.")]
+        public int timeout = 15;
+
+        [Tooltip("Automatically retry using Epic ForceRelays if direct/AllowRelays handshake times out (critical for cross-city / strict NAT).")]
+        public bool enableRelayFallback = true;
+
+        [Tooltip("Disconnect client if no packets arrive from the host for this many seconds (0 to disable).")]
+        public float clientInactivityTimeout = 12.0f;
+
+        [Tooltip("Disconnect a remote client on the host if no packets arrive from it for this many seconds (0 to disable).")]
+        public float serverInactivityTimeout = 15.0f;
 
         [Tooltip("The max fragments used in fragmentation before throwing an error.")]
         public int maxFragments = 55;
 
-        public float ignoreCachedMessagesAtStartUpInSeconds = 2.0f;
-        private float ignoreCachedMessagesTimer = 0.0f;
+        [Tooltip("Legacy startup delay field kept for prefab compatibility; no longer drops incoming P2P connections.")]
+        public float ignoreCachedMessagesAtStartUpInSeconds = 0.0f;
 
         public RelayControl relayControl = RelayControl.AllowRelays;
+        private string relayFallbackHost = string.Empty;
 
         /// <summary>
         /// Optional predicate to whitelist incoming P2P connections.
@@ -53,6 +63,30 @@ namespace EpicTransport
         public ProductUserId productUserId;
 
         private int packetId = 0;
+
+        internal bool ShouldUseRelayFallbackForHost(string host)
+        {
+            return !string.IsNullOrEmpty(host) &&
+                   !string.IsNullOrEmpty(relayFallbackHost) &&
+                   string.Equals(relayFallbackHost, host, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal void RecordRelayFallbackForHost(string host)
+        {
+            relayFallbackHost = host ?? string.Empty;
+        }
+
+        internal void ApplyRelayControl(RelayControl control)
+        {
+            var p2p = EOSSDKComponent.GetP2PInterface();
+            if (p2p == null) return;
+
+            var setRelayControlOptions = new SetRelayControlOptions
+            {
+                RelayControl = control
+            };
+            p2p.SetRelayControl(ref setRelayControlOptions);
+        }
 
         private void Awake()
         {
@@ -76,38 +110,32 @@ namespace EpicTransport
         {
             EOSSDKComponent.Tick();
 
-            if (activeNode != null)
-            {
-                ignoreCachedMessagesTimer += Time.deltaTime;
-
-                if (ignoreCachedMessagesTimer <= ignoreCachedMessagesAtStartUpInSeconds)
+                if (client == null)
                 {
-                    activeNode.ignoreAllMessages = true;
+                    return;
+                }
+
+                client.ignoreAllMessages = false;
+
+            if (!client.isConnecting)
+            {
+                client.isConnecting = true;
+                if (EOSSDKComponent.Initialized)
+                {
+                    client.Connect(client.hostAddress);
                 }
                 else
                 {
-                    activeNode.ignoreAllMessages = false;
-
-                    if (client != null && !client.isConnecting)
-                    {
-                        if (EOSSDKComponent.Initialized)
-                        {
-                            client.Connect(client.hostAddress);
-                        }
-                        else
-                        {
-                            Debug.LogError("EOS not initialized");
-                            client.EosNotInitialized();
-                        }
-                        client.isConnecting = true;
-                    }
+                    Debug.LogError("[EosTransport] EOS not initialized.");
+                    client.EosNotInitialized();
                 }
             }
 
-            if (enabled)
-            {
-                activeNode?.ReceiveData();
-            }
+                if (enabled && client != null)
+                {
+                    client.ReceiveData();
+                    client?.UpdateInactivityWatchdog(Time.unscaledDeltaTime);
+                }
         }
 
         public override void ClientLateUpdate() { }
@@ -116,23 +144,17 @@ namespace EpicTransport
         {
             EOSSDKComponent.Tick();
 
-            if (activeNode != null)
-            {
-                ignoreCachedMessagesTimer += Time.deltaTime;
-
-                if (ignoreCachedMessagesTimer <= ignoreCachedMessagesAtStartUpInSeconds)
+                if (server == null)
                 {
-                    activeNode.ignoreAllMessages = true;
+                    return;
                 }
-                else
-                {
-                    activeNode.ignoreAllMessages = false;
-                }
-            }
 
-            if (enabled)
+                server.ignoreAllMessages = false;
+
+            if (enabled && server != null)
             {
-                activeNode?.ReceiveData();
+                server.ReceiveData();
+                server?.UpdateInactivityWatchdog(Time.unscaledDeltaTime);
             }
         }
 
@@ -156,11 +178,22 @@ namespace EpicTransport
                 return;
             }
 
-            if (!ClientActive() || client.Error)
+                if (ClientActive() && (client.Error || !client.Connected))
+                {
+                    Debug.LogWarning("[EosTransport] Replacing previous unconnected client before starting a new connection.");
+                    client.Disconnect();
+                    client = null;
+                    activeNode = null;
+                }
+
+            if (!ClientActive())
             {
-#if UNITY_EDITOR
-                Debug.Log($"[EosTransport] Starting client, target address {address}.");
-#endif
+                if (!ShouldUseRelayFallbackForHost(address))
+                {
+                    relayFallbackHost = string.Empty;
+                }
+
+                Debug.Log($"[EosTransport] Starting client, target host {address}.");
 
                 client = Client.CreateClient(this, address);
                 activeNode = client;
@@ -190,7 +223,7 @@ namespace EpicTransport
             }
             else
             {
-                Debug.LogError("Client already running!");
+                Debug.LogError("[EosTransport] Client already running!");
             }
         }
 
@@ -237,9 +270,10 @@ namespace EpicTransport
 
             if (!ServerActive())
             {
-#if UNITY_EDITOR
                 Debug.Log("[EosTransport] Starting server.");
-#endif
+
+                relayFallbackHost = string.Empty;
+                ApplyRelayControl(relayControl);
 
                 MatchSessionSocketName = RandomString.Generate(20);
                 server = Server.CreateServer(this, NetworkManager.singleton.maxConnections);
@@ -292,7 +326,7 @@ namespace EpicTransport
                 Send(channelId, segment, connectionId);
             }
         }
-        public override void ServerDisconnect(int connectionId) => server.Disconnect(connectionId);
+        public override void ServerDisconnect(int connectionId) => server?.Disconnect(connectionId);
         public override string ServerGetClientAddress(int connectionId) => ServerActive() ? server.ServerGetClientAddress(connectionId) : string.Empty;
         public override void ServerStop()
         {
@@ -318,10 +352,10 @@ namespace EpicTransport
 
                     client.Send(packets[i].ToBytes(), channelId);
                 }
-                else
-                {
-                    server.SendAll(connectionId, packets[i].ToBytes(), channelId);
-                }
+                else if (server != null)
+                        {
+                            server.SendAll(connectionId, packets[i].ToBytes(), channelId);
+                        }
             }
 
             packetId++;
@@ -329,20 +363,22 @@ namespace EpicTransport
 
         private Packet[] GetPacketArray(int channelId, ArraySegment<byte> segment)
         {
-            int packetCount = Mathf.CeilToInt((float)segment.Count / (float)GetMaxSinglePacketSize(channelId));
+            int maxSingleSize = GetMaxSinglePacketSize(channelId);
+            int packetCount = Mathf.CeilToInt((float)segment.Count / (float)maxSingleSize);
             Packet[] packets = new Packet[packetCount];
 
-            for (int i = 0; i < segment.Count; i += GetMaxSinglePacketSize(channelId))
-            {
-                int fragment = i / GetMaxSinglePacketSize(channelId);
+                for (int i = 0; i < segment.Count; i += maxSingleSize)
+                {
+                    int fragment = i / maxSingleSize;
+                    int chunkLength = (segment.Count - i) > maxSingleSize ? maxSingleSize : (segment.Count - i);
 
-                packets[fragment] = new Packet();
-                packets[fragment].id = packetId;
-                packets[fragment].fragment = fragment;
-                packets[fragment].moreFragments = (segment.Count - i) > GetMaxSinglePacketSize(channelId);
-                packets[fragment].data = new byte[segment.Count - i > GetMaxSinglePacketSize(channelId) ? GetMaxSinglePacketSize(channelId) : segment.Count - i];
-                Array.Copy(segment.Array, i, packets[fragment].data, 0, packets[fragment].data.Length);
-            }
+                    packets[fragment] = new Packet();
+                    packets[fragment].id = packetId;
+                    packets[fragment].fragment = fragment;
+                    packets[fragment].moreFragments = (segment.Count - i) > maxSingleSize;
+                    packets[fragment].data = new byte[chunkLength];
+                    Array.Copy(segment.Array, segment.Offset + i, packets[fragment].data, 0, chunkLength);
+                }
 
             return packets;
         }
@@ -381,12 +417,29 @@ namespace EpicTransport
                 Debug.LogWarning("[EosTransport] Shutdown metrics error: " + ex.Message);
             }
 
-            server?.Shutdown();
-            client?.Disconnect();
-
+            Server serverToShutdown = server;
+            Client clientToDisconnect = client;
             server = null;
             client = null;
             activeNode = null;
+
+            try
+            {
+                serverToShutdown?.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[EosTransport] Server shutdown error: " + ex.Message);
+            }
+
+            try
+            {
+                clientToDisconnect?.Disconnect();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[EosTransport] Client disconnect error: " + ex.Message);
+            }
 #if UNITY_EDITOR
             Debug.Log("[EosTransport] Transport shut down.");
 #endif
@@ -437,7 +490,6 @@ namespace EpicTransport
 
         public void ResetIgnoreMessagesAtStartUpTimer()
         {
-            ignoreCachedMessagesTimer = 0;
         }
 
         private void OnDestroy()

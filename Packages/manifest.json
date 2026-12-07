@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "com.antigravity.ide": "https://github.com/billythekidz/UnityAntigravityIDE.git",
+    "com.jagventures.lazylist": "https://github.com/JAG-Ventures-Project/unity-minimap.git#lazylist",
     "com.rlabrecque.steamworks.net": "https://github.com/rlabrecque/Steamworks.NET.git?path=com.rlabrecque.steamworks.net",
     "com.unity.2d.sprite": "1.0.0",
     "com.unity.ai.navigation": "2.0.14",

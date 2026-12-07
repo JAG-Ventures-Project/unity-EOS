@@ -16,6 +16,7 @@ namespace EOS.Friends
         private readonly IFriendSignalChannel _signalChannel;
         private readonly PlayerLookupService _lookupService;
         private readonly Action _notifyListChanged;
+        private readonly Action<FriendNotificationType, string, string> _onNotificationReceived;
 
         private Action<bool, string> _pendingAddFriendCallback;
         private Action<bool, string> _pendingStoreMutationCallback;
@@ -26,12 +27,14 @@ namespace EOS.Friends
             ICrossPlayFriendsStore friendsStore,
             IFriendSignalChannel signalChannel,
             PlayerLookupService lookupService,
-            Action notifyListChanged)
+            Action notifyListChanged,
+            Action<FriendNotificationType, string, string> onNotificationReceived = null)
         {
             _friendsStore = friendsStore;
             _signalChannel = signalChannel;
             _lookupService = lookupService;
             _notifyListChanged = notifyListChanged;
+            _onNotificationReceived = onNotificationReceived;
         }
 
         public FriendRelationStatus GetRelationship(
@@ -227,8 +230,12 @@ namespace EOS.Friends
                     }
 
                     string senderName = string.IsNullOrWhiteSpace(signal.senderName) ? "Player" : signal.senderName;
-                    _friendsStore.AddPendingIncoming(senderPuid, senderName, (LoginProvider)signal.senderPlatform);
+                    bool added = _friendsStore.AddPendingIncoming(senderPuid, senderName, (LoginProvider)signal.senderPlatform);
                     _friendsStore.Save(HandleAutoSaveCompleted);
+                    if (added)
+                    {
+                        _onNotificationReceived?.Invoke(FriendNotificationType.FriendRequest, senderPuid, senderName);
+                    }
                     break;
 
                 case FriendSignalType.RequestAccepted:

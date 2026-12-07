@@ -1,15 +1,21 @@
 using System;
-using LazyList;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+#if LAZYLIST
+using LazyList;
+#endif
 
 namespace EOS.Friends
 {
     // AI implementation: Player card view displaying avatar, name, status, and tab-based action menus with per-button bindings.
     [RequireComponent(typeof(Button))]
+#if LAZYLIST
     public class FriendCardUI : LazyListItemView, IPointerEnterHandler, IPointerExitHandler
+#else
+    public class FriendCardUI : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+#endif
     {
         [Header("Card Bindings")]
         [SerializeField] private Image userAvatar;
@@ -73,11 +79,8 @@ namespace EOS.Friends
                 return;
             }
 
-            if (cardButton == null)
-            {
-                TryGetComponent(out cardButton);
-                UnityEditor.EditorUtility.SetDirty(this);
-            }
+            TryGetComponent(out cardButton);
+            UnityEditor.EditorUtility.SetDirty(this);
             if (userAvatar == null) Debug.LogWarning("[FriendCardUI] userAvatar component missing.", this);
             if (userNameText == null) Debug.LogWarning("[FriendCardUI] userNameText missing.", this);
             if (statusText == null) Debug.LogWarning("[FriendCardUI] statusText missing.", this);
@@ -336,7 +339,7 @@ namespace EOS.Friends
         {
             if (_createdAvatarSprite != null)
             {
-                Destroy(_createdAvatarSprite);
+                // Destroy(_createdAvatarSprite);
                 _createdAvatarSprite = null;
             }
             _boundAvatarTexture = null;

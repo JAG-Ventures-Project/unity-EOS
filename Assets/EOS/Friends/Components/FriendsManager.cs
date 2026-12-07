@@ -77,6 +77,7 @@ namespace EOS.Friends
 
         public event Action OnFriendsListUpdated;
         public event Action<string, Texture2D> OnFriendAvatarLoaded;
+        public event Action<FriendNotification> OnNotificationReceived;
         public static event Action OnInitialized;
 
         private static FriendsManager _instance;
@@ -126,7 +127,7 @@ namespace EOS.Friends
 
             _presenceService = new FriendsPresenceService(_friendsStore, _signalChannel);
             _lookupService = new PlayerLookupService(_connectHandle);
-            _relationshipService = new FriendRelationshipService(_friendsStore, _signalChannel, _lookupService, RebuildAndNotify);
+            _relationshipService = new FriendRelationshipService(_friendsStore, _signalChannel, _lookupService, RebuildAndNotify, RaiseNotification);
             _inviteHandler = new FriendInviteService(
                 _friendsStore,
                 _signalChannel,
@@ -135,7 +136,10 @@ namespace EOS.Friends
                 () => UseLobbySystem,
                 () => ActiveLobby,
                 () => _inviteService,
-                RebuildAndNotify);
+                RebuildAndNotify,
+                RaiseNotification);
+
+            _inviteService.OnInviteReceived += HandleInviteReceived;
 
             if (_signalChannel != null)
             {
@@ -157,7 +161,8 @@ namespace EOS.Friends
 
         public void ReconfigureLobbyMode(bool useLobby)
         {
-            _inviteService?.Dispose();
+            _inviteService.OnInviteReceived -= HandleInviteReceived;
+            _inviteService.Dispose();
 
             if (useLobby)
             {
@@ -176,6 +181,7 @@ namespace EOS.Friends
                 _inviteService = new DirectP2PInviteManager(_friendsStore);
             }
 
+            _inviteService.OnInviteReceived += HandleInviteReceived;
             RebuildAndNotify();
         }
 
@@ -756,6 +762,45 @@ namespace EOS.Friends
             }
         }
 
+        private void RaiseNotification(FriendNotificationType type, string senderPuid, string senderName)
+        {
+            Texture2D avatar = ResolveAvatarTexture(senderPuid);
+            OnNotificationReceived?.Invoke(new FriendNotification(type, senderName, avatar));
+        }
+
+        private void HandleInviteReceived(LobbyInviteModel invite)
+        {
+            string senderPuid = invite.InviterUserId != null ? invite.InviterUserId.ToString() : null;
+            RaiseNotification(FriendNotificationType.LobbyInvite, senderPuid, invite.InviterDisplayName);
+        }
+
+        private Texture2D ResolveAvatarTexture(string puid)
+        {
+            if (string.IsNullOrEmpty(puid)) return null;
+
+            for (int i = 0; i < _allFriends.Count; i++)
+            {
+                FriendModel friend = _allFriends[i];
+                if (friend.AvatarTexture != null &&
+                    string.Equals(friend.ProductUserId, puid, StringComparison.OrdinalIgnoreCase))
+                {
+                    return friend.AvatarTexture;
+                }
+            }
+
+            for (int i = 0; i < _cachedPlatformFriends.Count; i++)
+            {
+                PlatformFriend pf = _cachedPlatformFriends[i];
+                if (pf.AvatarTexture != null &&
+                    string.Equals(pf.ProductUserId, puid, StringComparison.OrdinalIgnoreCase))
+                {
+                    return pf.AvatarTexture;
+                }
+            }
+
+            return null;
+        }
+
         private void HandlePeerDisconnected(string peerPuid)
         {
             if (_presenceService.HandlePeerDisconnected(peerPuid))
@@ -813,7 +858,8 @@ namespace EOS.Friends
                 _signalChannel.OnPeerDisconnected -= HandlePeerDisconnected;
             }
 
-            _inviteService?.Dispose();
+            _inviteService.OnInviteReceived -= HandleInviteReceived;
+            _inviteService.Dispose();
 
             HandleLoggedOut();
             _instance = null;

@@ -161,7 +161,11 @@ namespace EOS.Core
 
             string encryptionKey = apiKey.encryptionKey;
 
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             var platformOptions = new WindowsOptions
+#else
+            var platformOptions = new Options
+#endif
             {
                 CacheDirectory = Application.temporaryCachePath,
                 EncryptionKey = encryptionKey,

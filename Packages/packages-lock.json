@@ -7,6 +7,15 @@
       "dependencies": {},
       "hash": "3520075082911bf236ade261e544078a3f9bed65"
     },
+    "com.jagventures.lazylist": {
+      "version": "https://github.com/JAG-Ventures-Project/unity-minimap.git#lazylist",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.ugui": "2.0.0"
+      },
+      "hash": "602f80472282296915af06018b9526e1fceb4f21"
+    },
     "com.rlabrecque.steamworks.net": {
       "version": "https://github.com/rlabrecque/Steamworks.NET.git?path=com.rlabrecque.steamworks.net",
       "depth": 0,
