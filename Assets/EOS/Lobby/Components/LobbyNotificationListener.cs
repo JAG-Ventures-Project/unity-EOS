@@ -159,6 +159,8 @@ namespace EOS.Lobby
 
             if (LobbySessionState.TryReadAttribute(detailsHandle, LobbyManager.MatchStartedKey, out string matchStartedValue))
             {
+                UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyNotificationListener] OnLobbyUpdateReceived | LobbyId={data.LobbyId}, MATCH_STARTED='{matchStartedValue}', localHasGameStarted={listener._state.HasGameStarted}, IsOwner={listener._state.IsLobbyOwner}, HostAddress='{listener._state.CurrentHostAddress}'");
+
                 if (matchStartedValue == "true")
                 {
                     if (!listener._state.HasGameStarted)
@@ -176,8 +178,13 @@ namespace EOS.Lobby
                         }
                         if (!listener._state.IsLobbyOwner)
                         {
+                            UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyNotificationListener] Invoking OnGameStarted(host='{listener._state.CurrentHostAddress}')");
                             listener.OnGameStarted?.Invoke(listener._state.CurrentHostAddress);
                         }
+                    }
+                    else
+                    {
+                        UnityEngine.Debug.LogWarning($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyNotificationListener] MATCH_STARTED='true' received, BUT localHasGameStarted was ALREADY true! OnGameStarted NOT invoked.");
                     }
                 }
                 else if (matchStartedValue == "false")
@@ -211,6 +218,9 @@ namespace EOS.Lobby
             var listener = data.ClientData as LobbyNotificationListener;
             if (listener == null || string.IsNullOrEmpty(data.LobbyId) || data.LobbyId != listener._state.CurrentLobbyId)
                 return;
+
+            bool isLocal = data.TargetUserId == listener._state.LocalProductUserId;
+            UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyNotificationListener] OnMemberStatusChanged | Target={data.TargetUserId} (isLocal={isLocal}), Status={data.CurrentStatus}, IsOwner={listener._state.IsLobbyOwner}, HasGameStarted={listener._state.HasGameStarted}, IsAutoRejoining={listener._state.IsAutoRejoining}");
 
             if (data.TargetUserId == listener._state.LocalProductUserId)
             {

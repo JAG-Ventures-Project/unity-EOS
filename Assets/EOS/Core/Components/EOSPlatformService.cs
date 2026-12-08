@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using Epic.OnlineServices;
+using Epic.OnlineServices.Logging;
 using Epic.OnlineServices.Platform;
 using UnityEngine;
 using UnityEngine.Assertions;
@@ -132,10 +133,35 @@ namespace EOS.Core
             Assert.IsTrue(initResult == Result.Success || isAlreadyConfigured,
                 $"[EOSPlatformService] InitializePlatform failed with result: {initResult}");
 
+            // Diagnostic EOS SDK logging for P2P (NAT/ICE/Relay) and Lobby errors/warnings in builds.
+            LoggingInterface.SetLogLevel(LogCategory.AllCategories, LogLevel.Error);
+            LoggingInterface.SetLogLevel(LogCategory.Lobby, LogLevel.Warning);
+            LoggingInterface.SetLogLevel(LogCategory.P2P, LogLevel.Info);
+            LoggingInterface.SetCallback(HandleEosDiagnosticLog);
+
             _platformInterface = CreatePlatform(apiKey);
             Assert.IsNotNull(_platformInterface, "[EOSPlatformService] CreatePlatformInterface returned null!");
 
             OnPlatformReady?.Invoke();
+        }
+
+        private static void HandleEosDiagnosticLog(ref LogMessage message)
+        {
+            string category = message.Category;
+            string text = message.Message;
+            switch (message.Level)
+            {
+                case LogLevel.Fatal:
+                case LogLevel.Error:
+                    Debug.LogError($"[CONN-TRACE][EOS-SDK][{category}] {text}");
+                    break;
+                case LogLevel.Warning:
+                    Debug.LogWarning($"[CONN-TRACE][EOS-SDK][{category}] {text}");
+                    break;
+                default:
+                    Debug.Log($"[CONN-TRACE][EOS-SDK][{category}] {text}");
+                    break;
+            }
         }
 
         public Result InitializePlatform(EosApiKey apiKey)

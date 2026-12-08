@@ -1363,6 +1363,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 715274614}
     m_Modifications:
+    - target: {fileID: 57308868109298397, guid: d929f94338ac4a24888e5fc780b8f53c, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 8820410786183848713, guid: d929f94338ac4a24888e5fc780b8f53c, type: 3}
       propertyPath: m_Name
       value: OpenOverlayButtonCanvas
@@ -1619,14 +1623,6 @@ PrefabInstance:
     - target: {fileID: 1132778129588629137, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 4787100301597052454, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
-      propertyPath: onlineScene
-      value: Assets/EOS/Scenes/GameScene.unity
-      objectReference: {fileID: 0}
-    - target: {fileID: 4787100301597052454, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
-      propertyPath: offlineScene
-      value: Assets/EOS/Scenes/Lobby.unity
       objectReference: {fileID: 0}
     - target: {fileID: 4838008261467565310, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
       propertyPath: m_Name

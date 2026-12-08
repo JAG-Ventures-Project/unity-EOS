@@ -191,15 +191,20 @@ namespace EOS.Lobby
         {
             if (!_state.IsInLobby || !_state.IsLobbyOwner || !_state.HasGameStarted || _state.AllowJoinInProgress)
             {
+                UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> ALLOW (bypass: IsInLobby={_state.IsInLobby}, IsOwner={_state.IsLobbyOwner}, HasGameStarted={_state.HasGameStarted}, AllowJIP={_state.AllowJoinInProgress})");
                 return true;
             }
 
+            bool allowed = _state.IsRejoinAllowed(productUserId);
+            UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> {(allowed ? "ALLOW" : "DENY")} (AllowedRejoinersCount={_state.AllowedRejoiners.Count})");
+            return allowed;
+
+            /* [NEW FIX COMMENTED OUT] Live lobby membership fallback when StartGame snapshot raced
             if (_state.IsRejoinAllowed(productUserId))
             {
                 return true;
             }
 
-            // Fallback: allow users currently in the active EOS lobby even if they joined right as StartGame snapshotted.
             ProductUserId puid = ProductUserId.FromString(productUserId);
             if (puid != null && puid.IsValid() && _state.TryCopyCurrentDetails(_lobbyHandle, out LobbyDetails details))
             {
@@ -213,10 +218,12 @@ namespace EOS.Lobby
             }
 
             return false;
+            */
         }
 
         private void HandleLobbyDisconnected(string error)
         {
+            UnityEngine.Debug.LogWarning($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] HandleLobbyDisconnected | error='{error}'");
             if (!_rejoin.HandleLobbyDisconnected())
             {
                 OnLobbyLeft?.Invoke();
