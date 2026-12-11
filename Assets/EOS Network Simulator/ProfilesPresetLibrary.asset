@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bc2d8e6ff675d1244823a591f9a5a88f, type: 3}
+  m_Name: ProfilesPresetLibrary
+  m_EditorClassIdentifier: EOS.NetworkSimulator::NetworkSimulator.ProfilesPresetLibrarySO
+  defaultPreset: {fileID: 11400000, guid: dc48b974eba114941bcaee58d2610e1c, type: 2}
+  presets:
+  - {fileID: 11400000, guid: dc48b974eba114941bcaee58d2610e1c, type: 2}
+  - {fileID: 11400000, guid: a3a1fa736bc7b304f9571f9c99d03685, type: 2}
+  - {fileID: 11400000, guid: deb04fd302b8a1447ae59e296c126b50, type: 2}
+  - {fileID: 11400000, guid: 3ba88a463fc10b24dadaac74d0290319, type: 2}
+  - {fileID: 11400000, guid: d17e8ff4026592241bbf43939df6d219, type: 2}
+  - {fileID: 11400000, guid: 1e940df7e5687ac48a1ee6ede999943d, type: 2}
+  - {fileID: 11400000, guid: 057497b6b41a48842858c692348642fe, type: 2}
+  - {fileID: 11400000, guid: df8447cd6df0ac949967f73c7acfede9, type: 2}
+  - {fileID: 11400000, guid: da4463daaed8b1042bbf23237a47f7eb, type: 2}
+  - {fileID: 11400000, guid: 0a446f561b3e6714ca7552f75cb30e57, type: 2}
+  - {fileID: 11400000, guid: c8acf669d9a792f41bbea6cf1f45b359, type: 2}
+  - {fileID: 11400000, guid: a11028ab60f2af94ba15339501b861a8, type: 2}

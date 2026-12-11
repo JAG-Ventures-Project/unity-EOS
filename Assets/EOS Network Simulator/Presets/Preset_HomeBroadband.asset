@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 14a809c7e8f310b4b829b30304effb7d, type: 3}
+  m_Name: Preset_HomeBroadband
+  m_EditorClassIdentifier: EOS.NetworkSimulator::NetworkSimulator.NetworkProfilePresetSO
+  presetName: Home Broadband
+  description: Typical Wi-Fi, console, or PC broadband
+  asymmetric: 0
+  uplink:
+    PacketDelayMs: 32
+    PacketJitterMs: 12
+    PacketLossPercent: 2
+    PacketLossInterval: 0
+    PacketInflationBytes: 0
+    BitrateCapKbps: 0
+    BlackholeEnabled: 0
+  downlink:
+    PacketDelayMs: 32
+    PacketJitterMs: 12
+    PacketLossPercent: 2
+    PacketLossInterval: 0
+    PacketInflationBytes: 0
+    BitrateCapKbps: 0
+    BlackholeEnabled: 0

@@ -20,8 +20,7 @@ namespace EOS.Lobby
         private const float InitialProbeDelaySeconds = 1.5f;
         private const float ProbeIntervalSeconds = 3.0f;
         private const float OfflineCheckIntervalSeconds = 1.0f;
-        private const int MaxConsecutiveMirrorFailures = 1; // OLD CODE RESTORED
-        /* [NEW FIX COMMENTED OUT] private const int MaxConsecutiveMirrorFailures = 4; */
+        private const int MaxConsecutiveMirrorFailures = 4;
 
         private readonly LobbySessionState _state;
         private readonly LobbySessionService _sessions;
@@ -96,8 +95,9 @@ namespace EOS.Lobby
                     return;
                 }
 
+                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Mirror connection attempt {_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures} failed. Retrying in {ProbeIntervalSeconds:F1}s...");
                 _nextProbeTime = Time.unscaledTime + ProbeIntervalSeconds;
-                /* [NEW FIX COMMENTED OUT] OnAutoRejoinStateChanged?.Invoke(true, $"Connection failed. Retrying ({_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures})..."); */
+                OnAutoRejoinStateChanged?.Invoke(true, $"Connection failed. Retrying ({_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures})...");
                 return;
             }
 
@@ -263,8 +263,11 @@ namespace EOS.Lobby
             }
 
             ProductUserId localPuid = _state.LocalProductUserId ?? ConnectManager.Instance?.LocalProductUserId;
-            bool isStillMember = LobbySessionState.IsUserMemberOfLobby(detailsHandle, localPuid);
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Probe lobby state | matchStarted={matchStarted}, allowJIP={allowsJoinInProgress}, host={hostAddress}, isStillMember={isStillMember}, _state.IsInLobby={_state.IsInLobby}");
+            // EOS LobbySearch results do not reliably populate member PUIDs, so trust local state when already in the target lobby.
+            bool alreadyInTargetLobby = _state.IsInLobby &&
+                string.Equals(_state.CurrentLobbyId, _state.PendingRejoinLobbyId, StringComparison.Ordinal);
+            bool isStillMember = alreadyInTargetLobby || LobbySessionState.IsUserMemberOfLobby(detailsHandle, localPuid);
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Probe lobby state | matchStarted={matchStarted}, allowJIP={allowsJoinInProgress}, host={hostAddress}, alreadyInTargetLobby={alreadyInTargetLobby}, isStillMember={isStillMember}, _state.IsInLobby={_state.IsInLobby}");
 
             if (!matchStarted)
             {
@@ -393,15 +396,14 @@ namespace EOS.Lobby
                 return;
             }
 
-            // OLD CODE RESTORED (new fix checked only !NetworkService.Current.IsClientConnected):
-            if (!NetworkService.Current.IsClientActive && !NetworkService.Current.IsClientConnected)
+            if (!NetworkService.Current.IsClientConnected)
             {
                 Debug.Log($"[LobbyRejoinService] Internet/lobby reachable. Auto-reconnecting to host {hostAddress}...");
                 NetworkService.Current.StartClient(hostAddress);
             }
             else
             {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] ConnectMirrorClient SKIPPED StartClient! IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
+                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] ConnectMirrorClient skipped because already connected.");
             }
         }
 

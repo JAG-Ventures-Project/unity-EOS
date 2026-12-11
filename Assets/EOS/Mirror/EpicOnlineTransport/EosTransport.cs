@@ -26,25 +26,26 @@ namespace EpicTransport
         [SerializeField]
         public PacketReliability[] Channels = new PacketReliability[2] { PacketReliability.ReliableOrdered, PacketReliability.UnreliableUnordered };
 
-        [Tooltip("Timeout for connecting in seconds.")]
-        public int timeout = 8;
-
-        /* [NEW FIX COMMENTED OUT] Relay fallback & inactivity watchdogs
+        [Tooltip("Timeout per connection handshake phase in seconds.")]
         public int timeout = 15;
+
+        [Tooltip("Automatically retry using Epic ForceRelays if Phase 1 handshake times out or stalls on a wedged peer.")]
         public bool enableRelayFallback = true;
+
+        [Tooltip("Disconnect client if no packets arrive from the host for this many seconds (0 to disable).")]
         public float clientInactivityTimeout = 12.0f;
+
+        [Tooltip("Disconnect a remote client on the host if no packets arrive from it for this many seconds (0 to disable).")]
         public float serverInactivityTimeout = 15.0f;
-        private string relayFallbackHost = string.Empty;
-        */
 
         [Tooltip("The max fragments used in fragmentation before throwing an error.")]
         public int maxFragments = 55;
 
-        public float ignoreCachedMessagesAtStartUpInSeconds = 2.0f;
-        private float ignoreCachedMessagesTimer = 0.0f;
-        private bool? diagLastIgnoreState = null;
+        [Tooltip("Legacy startup delay field kept for prefab compatibility; no longer drops incoming P2P connections.")]
+        public float ignoreCachedMessagesAtStartUpInSeconds = 0.0f;
 
         public RelayControl relayControl = RelayControl.AllowRelays;
+        private string relayFallbackHost = string.Empty;
 
         /// <summary>
         /// Optional predicate to whitelist incoming P2P connections.
@@ -63,6 +64,31 @@ namespace EpicTransport
 
         private int packetId = 0;
 
+        internal bool ShouldUseRelayFallbackForHost(string host)
+        {
+            return !string.IsNullOrEmpty(host) &&
+                   !string.IsNullOrEmpty(relayFallbackHost) &&
+                   string.Equals(relayFallbackHost, host, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal void RecordRelayFallbackForHost(string host)
+        {
+            relayFallbackHost = host ?? string.Empty;
+        }
+
+        internal void ApplyRelayControl(RelayControl control)
+        {
+            var p2p = EOSSDKComponent.GetP2PInterface();
+            if (p2p == null) return;
+
+            var setRelayControlOptions = new SetRelayControlOptions
+            {
+                RelayControl = control
+            };
+            Result res = p2p.SetRelayControl(ref setRelayControlOptions);
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ApplyRelayControl({control}) -> {res}");
+        }
+
         private void Awake()
         {
             Debug.Assert(Channels != null && Channels.Length > 0, "No channel configured for EOS Transport.");
@@ -77,60 +103,42 @@ namespace EpicTransport
                 Debug.LogWarning("EOS Transport Channel[1] is not UnreliableUnordered, Mirror expects Channel 1 to be UnreliableUnordered, only change this if you know what you are doing.");
             }
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Awake | timeout={timeout}s, ignoreCachedMessagesAtStartUpInSeconds={ignoreCachedMessagesAtStartUpInSeconds}s, relayControl={relayControl}");
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Awake | timeout={timeout}s, enableRelayFallback={enableRelayFallback}, clientInactivity={clientInactivityTimeout}s, serverInactivity={serverInactivityTimeout}s, relayControl={relayControl}");
 
             StartCoroutine("FetchEpicAccountId");
             StartCoroutine("ChangeRelayStatus");
         }
 
-        private void LogIgnoreStateTransition(string caller, bool currentIgnore)
-        {
-            if (diagLastIgnoreState != currentIgnore)
-            {
-                diagLastIgnoreState = currentIgnore;
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] {caller}: activeNode({activeNode?.GetType().Name}).ignoreAllMessages -> {currentIgnore} (timer={ignoreCachedMessagesTimer:F2}/{ignoreCachedMessagesAtStartUpInSeconds:F2}s)");
-            }
-        }
-
         public override void ClientEarlyUpdate()
         {
-            EOSSDKComponent.Tick();
+                EOSSDKComponent.Tick();
 
-            if (activeNode != null)
+            if (client == null)
             {
-                ignoreCachedMessagesTimer += Time.deltaTime;
+                return;
+            }
 
-                if (ignoreCachedMessagesTimer <= ignoreCachedMessagesAtStartUpInSeconds)
-                {
-                    activeNode.ignoreAllMessages = true;
-                    LogIgnoreStateTransition("ClientEarlyUpdate", true);
-                }
-                else
-                {
-                    activeNode.ignoreAllMessages = false;
-                    LogIgnoreStateTransition("ClientEarlyUpdate", false);
+            client.ignoreAllMessages = false;
 
-                    if (client != null && !client.isConnecting)
-                    {
-                        Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientEarlyUpdate triggering client.Connect('{client.hostAddress}') | Initialized={EOSSDKComponent.Initialized}, timer={ignoreCachedMessagesTimer:F2}s");
-                        if (EOSSDKComponent.Initialized)
-                        {
-                            client.Connect(client.hostAddress);
-                        }
-                        else
-                        {
-                            Debug.LogError("EOS not initialized");
-                            client.EosNotInitialized();
-                        }
+                if (!client.isConnecting)
+                {
                         client.isConnecting = true;
+                    if (EOSSDKComponent.Initialized)
+                    {
+                        client.Connect(client.hostAddress);
+                    }
+                    else
+                    {
+                        Debug.LogError("[EosTransport] EOS not initialized.");
+                        client.EosNotInitialized();
                     }
                 }
-            }
 
-            if (enabled)
-            {
-                activeNode?.ReceiveData();
-            }
+                if (enabled && client != null)
+                {
+                    client.ReceiveData();
+                    client?.UpdateInactivityWatchdog(Time.unscaledDeltaTime);
+                }
         }
 
         public override void ClientLateUpdate() { }
@@ -139,25 +147,17 @@ namespace EpicTransport
         {
             EOSSDKComponent.Tick();
 
-            if (activeNode != null)
-            {
-                ignoreCachedMessagesTimer += Time.deltaTime;
-
-                if (ignoreCachedMessagesTimer <= ignoreCachedMessagesAtStartUpInSeconds)
+                if (server == null)
                 {
-                    activeNode.ignoreAllMessages = true;
-                    LogIgnoreStateTransition("ServerEarlyUpdate", true);
+                    return;
                 }
-                else
-                {
-                    activeNode.ignoreAllMessages = false;
-                    LogIgnoreStateTransition("ServerEarlyUpdate", false);
-                }
-            }
 
-            if (enabled)
+                server.ignoreAllMessages = false;
+
+            if (enabled && server != null)
             {
-                activeNode?.ReceiveData();
+                server.ReceiveData();
+                server?.UpdateInactivityWatchdog(Time.unscaledDeltaTime);
             }
         }
 
@@ -166,7 +166,7 @@ namespace EpicTransport
         public override bool ClientConnected() => ClientActive() && client.Connected;
         public override void ClientConnect(string address)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientConnect('{address}') called | Initialized={EOSSDKComponent.Initialized}, ServerActive={ServerActive()}, ClientActive={ClientActive()}, clientError={(client != null ? client.Error.ToString() : "null")}, clientConnecting={(client != null ? client.isConnecting.ToString() : "null")}, ignoreTimer={ignoreCachedMessagesTimer:F2}s");
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientConnect('{address}') | Initialized={EOSSDKComponent.Initialized}, ServerActive={ServerActive()}, ClientActive={ClientActive()}");
 
             if (!EOSSDKComponent.Initialized)
             {
@@ -179,54 +179,53 @@ namespace EpicTransport
 
             if (ServerActive())
             {
-                Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientConnect BLOCKED: Transport already running as server!");
+                Debug.LogError("Transport already running as server!");
                 return;
             }
 
-            /* [NEW FIX COMMENTED OUT] Clean up errored client before recreating
             if (ClientActive() && client.Error)
             {
                 client.Disconnect();
                 client = null;
                 activeNode = null;
             }
-            */
 
-            if (!ClientActive() || client.Error)
-            {
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Creating Client for host {address} (replacingErrored={ClientActive()})");
-
-                diagLastIgnoreState = null;
-                client = Client.CreateClient(this, address);
-                activeNode = client;
-
-                if (EOSSDKComponent.CollectPlayerMetrics)
+                if (!ClientActive())
                 {
-                    // Start Metrics collection session
-                    BeginPlayerSessionOptions sessionOptions = new BeginPlayerSessionOptions();
-                    if (EOSSDKComponent.LocalUserAccountId != null)
+                    if (!ShouldUseRelayFallbackForHost(address))
                     {
-                        sessionOptions.AccountId = EOSSDKComponent.LocalUserAccountId;
+                        relayFallbackHost = string.Empty;
                     }
-                    else if (!string.IsNullOrEmpty(EOSSDKComponent.LocalUserProductIdString))
+
+                    client = Client.CreateClient(this, address);
+                    activeNode = client;
+
+                    if (EOSSDKComponent.CollectPlayerMetrics)
                     {
-                        sessionOptions.AccountId = (Utf8String)EOSSDKComponent.LocalUserProductIdString;
-                    }
-                    sessionOptions.ControllerType = UserControllerType.Unknown;
-                    sessionOptions.DisplayName = EOSSDKComponent.DisplayName;
-                    sessionOptions.GameSessionId = null;
-                    sessionOptions.ServerIp = null;
-                    Result result = EOSSDKComponent.GetMetricsInterface().BeginPlayerSession(ref sessionOptions);
-                    if (result != Result.Success)
-                    {
-                        Debug.LogWarning("[EosTransport] BeginPlayerSession result: " + result);
+                        BeginPlayerSessionOptions sessionOptions = new BeginPlayerSessionOptions();
+                        if (EOSSDKComponent.LocalUserAccountId != null)
+                        {
+                            sessionOptions.AccountId = EOSSDKComponent.LocalUserAccountId;
+                        }
+                        else if (!string.IsNullOrEmpty(EOSSDKComponent.LocalUserProductIdString))
+                        {
+                            sessionOptions.AccountId = (Utf8String)EOSSDKComponent.LocalUserProductIdString;
+                        }
+                        sessionOptions.ControllerType = UserControllerType.Unknown;
+                        sessionOptions.DisplayName = EOSSDKComponent.DisplayName;
+                        sessionOptions.GameSessionId = null;
+                        sessionOptions.ServerIp = null;
+                        Result result = EOSSDKComponent.GetMetricsInterface().BeginPlayerSession(ref sessionOptions);
+                        if (result != Result.Success)
+                        {
+                            Debug.LogWarning("[EosTransport] BeginPlayerSession result: " + result);
+                        }
                     }
                 }
-            }
-            else
-            {
-                Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientConnect BLOCKED: Client already running! (existingHost={client.hostAddress}, Connected={client.Connected}, isConnecting={client.isConnecting}, Error={client.Error})");
-            }
+                else
+                {
+                    Debug.LogError("[EosTransport] Client already running!");
+                }
         }
 
         public override void ClientConnect(Uri uri)
@@ -244,7 +243,7 @@ namespace EpicTransport
 
         public override void ClientDisconnect()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientDisconnect() called | ClientActive={ClientActive()}");
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientDisconnect() | ClientActive={ClientActive()}");
             if (ClientActive())
             {
                 Shutdown();
@@ -256,7 +255,7 @@ namespace EpicTransport
         public override bool ServerActive() => server != null;
         public override void ServerStart()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStart() called | Initialized={EOSSDKComponent.Initialized}, ClientActive={ClientActive()}, ServerActive={ServerActive()}, ignoreTimer={ignoreCachedMessagesTimer:F2}s");
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStart() | Initialized={EOSSDKComponent.Initialized}, ClientActive={ClientActive()}, ServerActive={ServerActive()}");
 
             if (!EOSSDKComponent.Initialized)
             {
@@ -268,20 +267,21 @@ namespace EpicTransport
 
             if (ClientActive())
             {
-                Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStart BLOCKED: Transport already running as client!");
+                Debug.LogError("Transport already running as client!");
                 return;
             }
 
             if (!ServerActive())
             {
-                diagLastIgnoreState = null;
+                relayFallbackHost = string.Empty;
+                ApplyRelayControl(relayControl);
+
                 MatchSessionSocketName = RandomString.Generate(20);
                 server = Server.CreateServer(this, NetworkManager.singleton.maxConnections);
                 activeNode = server;
 
                 if (EOSSDKComponent.CollectPlayerMetrics)
                 {
-                    // Start Metrics collection session
                     BeginPlayerSessionOptions sessionOptions = new BeginPlayerSessionOptions();
                     if (EOSSDKComponent.LocalUserAccountId != null)
                     {
@@ -304,7 +304,7 @@ namespace EpicTransport
             }
             else
             {
-                Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStart BLOCKED: Server already started!");
+                Debug.LogError("Server already started!");
             }
         }
 
@@ -326,15 +326,11 @@ namespace EpicTransport
                 Send(channelId, segment, connectionId);
             }
         }
-        public override void ServerDisconnect(int connectionId)
-        {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerDisconnect(connId={connectionId}) | ServerActive={ServerActive()}");
-            server.Disconnect(connectionId);
-        }
+        public override void ServerDisconnect(int connectionId) => server?.Disconnect(connectionId);
         public override string ServerGetClientAddress(int connectionId) => ServerActive() ? server.ServerGetClientAddress(connectionId) : string.Empty;
         public override void ServerStop()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStop() called | ServerActive={ServerActive()}");
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStop() | ServerActive={ServerActive()}");
             if (ServerActive())
             {
                 Shutdown();
@@ -343,11 +339,6 @@ namespace EpicTransport
 
         private void Send(int channelId, ArraySegment<byte> segment, int connectionId = int.MinValue)
         {
-            if (segment.Offset != 0)
-            {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Send() received NON-ZERO segment.Offset={segment.Offset} (Count={segment.Count})!");
-            }
-
             Packet[] packets = GetPacketArray(channelId, segment);
 
             for (int i = 0; i < packets.Length; i++)
@@ -356,17 +347,16 @@ namespace EpicTransport
                 {
                     if (client == null)
                     {
-                        Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Send() found client==null -> invoking OnClientDisconnected");
                         OnClientDisconnected.Invoke();
                         return;
                     }
 
                     client.Send(packets[i].ToBytes(), channelId);
                 }
-                else
-                {
-                    server.SendAll(connectionId, packets[i].ToBytes(), channelId);
-                }
+                else if (server != null)
+                        {
+                            server.SendAll(connectionId, packets[i].ToBytes(), channelId);
+                        }
             }
 
             packetId++;
@@ -374,28 +364,29 @@ namespace EpicTransport
 
         private Packet[] GetPacketArray(int channelId, ArraySegment<byte> segment)
         {
-            int packetCount = Mathf.CeilToInt((float)segment.Count / (float)GetMaxSinglePacketSize(channelId));
+            int maxSingleSize = GetMaxSinglePacketSize(channelId);
+            int packetCount = Mathf.CeilToInt((float)segment.Count / (float)maxSingleSize);
             Packet[] packets = new Packet[packetCount];
 
-            for (int i = 0; i < segment.Count; i += GetMaxSinglePacketSize(channelId))
-            {
-                int fragment = i / GetMaxSinglePacketSize(channelId);
+                for (int i = 0; i < segment.Count; i += maxSingleSize)
+                {
+                    int fragment = i / maxSingleSize;
+                    int chunkLength = (segment.Count - i) > maxSingleSize ? maxSingleSize : (segment.Count - i);
 
-                packets[fragment] = new Packet();
-                packets[fragment].id = packetId;
-                packets[fragment].fragment = fragment;
-                packets[fragment].moreFragments = (segment.Count - i) > GetMaxSinglePacketSize(channelId);
-                packets[fragment].data = new byte[segment.Count - i > GetMaxSinglePacketSize(channelId) ? GetMaxSinglePacketSize(channelId) : segment.Count - i];
-                // OLD CODE RESTORED (new fix used segment.Offset + i):
-                Array.Copy(segment.Array, i, packets[fragment].data, 0, packets[fragment].data.Length);
-            }
+                    packets[fragment] = new Packet();
+                    packets[fragment].id = packetId;
+                    packets[fragment].fragment = fragment;
+                    packets[fragment].moreFragments = (segment.Count - i) > maxSingleSize;
+                    packets[fragment].data = new byte[chunkLength];
+                    Array.Copy(segment.Array, segment.Offset + i, packets[fragment].data, 0, chunkLength);
+                }
 
             return packets;
         }
 
         public override void Shutdown()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Shutdown() called | serverNotNull={server != null}, clientNotNull={client != null}, activeNode={activeNode?.GetType().Name ?? "null"}");
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Shutdown() | serverNotNull={server != null}, clientNotNull={client != null}");
 
             try
             {
@@ -429,30 +420,36 @@ namespace EpicTransport
                 Debug.LogWarning("[EosTransport] Shutdown metrics error: " + ex.Message);
             }
 
-            /* [NEW FIX COMMENTED OUT] Nulling references before try/catch Shutdown
             Server serverToShutdown = server;
             Client clientToDisconnect = client;
             server = null;
             client = null;
             activeNode = null;
-            */
 
-            server?.Shutdown();
-            client?.Disconnect();
+            try
+            {
+                serverToShutdown?.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[EosTransport] Server shutdown error: " + ex.Message);
+            }
 
-            server = null;
-            client = null;
-            activeNode = null;
-            diagLastIgnoreState = null;
-
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Shutdown() finished cleanly.");
+            try
+            {
+                clientToDisconnect?.Disconnect();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[EosTransport] Client disconnect error: " + ex.Message);
+            }
         }
 
-        public int GetMaxSinglePacketSize(int channelId) => P2PInterface.MAX_PACKET_SIZE - 10; // 1159 bytes, we need to remove 10 bytes for the packet header (id (4 bytes) + fragment (4 bytes) + more fragments (1 byte)) 
+        public int GetMaxSinglePacketSize(int channelId) => P2PInterface.MAX_PACKET_SIZE - 10;
 
         public override int GetMaxPacketSize(int channelId) => P2PInterface.MAX_PACKET_SIZE * maxFragments;
 
-        public override int GetBatchThreshold(int channelId) => P2PInterface.MAX_PACKET_SIZE; // Use P2PInterface.MAX_PACKET_SIZE as everything above will get fragmentated and will be counter effective to batching
+        public override int GetBatchThreshold(int channelId) => P2PInterface.MAX_PACKET_SIZE;
 
         public override bool Available()
         {
@@ -484,13 +481,7 @@ namespace EpicTransport
             }
 
             var p2p = EOSSDKComponent.GetP2PInterface();
-            var setRelayControlOptions = new SetRelayControlOptions
-            {
-                RelayControl = relayControl
-            };
-
-            Result relayRes = p2p.SetRelayControl(ref setRelayControlOptions);
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] SetRelayControl({relayControl}) result={relayRes}");
+            ApplyRelayControl(relayControl);
 
             var queryNatOptions = new QueryNATTypeOptions();
             p2p.QueryNATType(ref queryNatOptions, null, (ref OnQueryNATTypeCompleteInfo info) =>
@@ -501,14 +492,10 @@ namespace EpicTransport
 
         public void ResetIgnoreMessagesAtStartUpTimer()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ResetIgnoreMessagesAtStartUpTimer() (was {ignoreCachedMessagesTimer:F2}s -> 0s)");
-            ignoreCachedMessagesTimer = 0;
-            diagLastIgnoreState = null;
         }
 
         private void OnDestroy()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] OnDestroy() | activeNode={activeNode?.GetType().Name ?? "null"}");
             if (activeNode != null)
             {
                 Shutdown();

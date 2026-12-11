@@ -9,15 +9,11 @@ namespace EpicTransport
 {
     public class Client : Common
     {
-        /* [NEW FIX COMMENTED OUT] Two-phase handshake constants & state
         private const float ConnectResendIntervalSeconds = 1.5f;
+        private const float EstablishedWithoutAcceptTimeoutSeconds = 4.0f;
+        private const int PeerResetSettleDelayMs = 350;
         private const int MinPhaseTimeoutSeconds = 8;
-        private const int MinRelayFallbackTimeoutSeconds = 10;
-        private TaskCompletionSource<bool> phaseInterrupted;
-        private bool isUsingRelayFallback;
-        private bool disconnectNotified;
-        private float silentSeconds;
-        */
+        private const int MinPhase2TimeoutSeconds = 10;
 
         public SocketId socketId;
         public ProductUserId serverId;
@@ -34,13 +30,19 @@ namespace EpicTransport
         public bool isConnecting = false;
         public string hostAddress = "";
         private ProductUserId hostProductId = null;
-        private TaskCompletionSource<Task> connectedComplete;
+        private TaskCompletionSource<bool> connectedComplete;
+        private TaskCompletionSource<bool> phaseInterrupted;
         private CancellationTokenSource cancelToken;
         private bool isDisposed;
+        private bool isInPhase2;
+        private bool isUsingRelayFallback;
+        private bool disconnectNotified;
+        private float peerEstablishedAtTime = -1f;
+        private float silentSeconds;
 
         private Client(EosTransport transport) : base(transport)
         {
-            ConnectionTimeout = TimeSpan.FromSeconds(Math.Max(1, transport.timeout));
+            ConnectionTimeout = TimeSpan.FromSeconds(Math.Max(MinPhaseTimeoutSeconds, transport.timeout));
         }
 
         public static Client CreateClient(EosTransport transport, string host)
@@ -61,133 +63,188 @@ namespace EpicTransport
         public async void Connect(string host)
         {
             cancelToken = new CancellationTokenSource();
-            float connectStartTime = Time.unscaledTime;
+            float startTime = Time.unscaledTime;
 
             try
             {
                 hostProductId = ProductUserId.FromString(host);
-                serverId = hostProductId;
-                connectedComplete = new TaskCompletionSource<Task>();
+                if (hostProductId == null || !hostProductId.IsValid())
+                {
+                    throw new FormatException($"Invalid ProductUserId: '{host}'");
+                }
 
+                serverId = hostProductId;
+                connectedComplete = new TaskCompletionSource<bool>();
                 OnConnected += SetConnectedComplete;
 
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() sending single CONNECT | Host={host}, HostValid={hostProductId != null && hostProductId.IsValid()}, LocalPUID={EOSSDKComponent.LocalUserProductIdString}, Socket={socketId.SocketName}, Timeout={ConnectionTimeout.TotalSeconds:F0}s");
-                SendInternal(hostProductId, socketId, InternalMessages.CONNECT);
-
-                /* [NEW FIX COMMENTED OUT] Two-phase handshake with periodic CONNECT resend (1.5s) and ForceRelays fallback
                 bool startWithRelayFallback = transport.enableRelayFallback && transport.ShouldUseRelayFallbackForHost(host);
-                if (startWithRelayFallback)
-                {
-                    isUsingRelayFallback = true;
-                    transport.ApplyRelayControl(RelayControl.ForceRelays);
-                    await RunHandshakePhaseAsync(host, TimeSpan.FromSeconds(Math.Max(MinRelayFallbackTimeoutSeconds, transport.timeout)), cancelToken.Token);
-                }
-                else
-                {
-                    transport.ApplyRelayControl(transport.relayControl);
-                    bool connectedPhase1 = await RunHandshakePhaseAsync(host, ConnectionTimeout, cancelToken.Token);
-                    if (!connectedPhase1 && !isDisposed && !cancelToken.IsCancellationRequested && !Connected &&
-                        transport.enableRelayFallback && transport.relayControl != RelayControl.ForceRelays)
-                    {
-                        CloseP2PSessionWithUser(hostProductId, socketId);
-                        socketId = new SocketId { SocketName = RandomString.Generate(20) };
-                        isUsingRelayFallback = true;
-                        transport.ApplyRelayControl(RelayControl.ForceRelays);
-                        transport.RecordRelayFallbackForHost(host);
-                        await RunHandshakePhaseAsync(host, TimeSpan.FromSeconds(Math.Max(MinRelayFallbackTimeoutSeconds, transport.timeout)), cancelToken.Token);
-                    }
-                }
-                */
+                RelayControl phase1Relay = startWithRelayFallback ? RelayControl.ForceRelays : transport.relayControl;
+                isUsingRelayFallback = phase1Relay == RelayControl.ForceRelays;
+                transport.ApplyRelayControl(phase1Relay);
 
-                Task connectedCompleteTask = connectedComplete.Task;
+                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect Phase 1 | Host={host}, Relay={phase1Relay}, Timeout={ConnectionTimeout.TotalSeconds:F0}s, Socket={socketId.SocketName}");
+                bool connectedPhase1 = await RunHandshakePhaseAsync(ConnectionTimeout, allowWedgedPeerFastAbort: true, cancelToken.Token);
 
-                if (await Task.WhenAny(connectedCompleteTask, Task.Delay(ConnectionTimeout, cancelToken.Token)) != connectedCompleteTask)
+                if (!connectedPhase1 && !isDisposed && !cancelToken.IsCancellationRequested && !Connected)
                 {
-                    OnConnected -= SetConnectedComplete;
-                    float elapsed = Time.unscaledTime - connectStartTime;
-                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() wait finished WITHOUT connectedComplete | Elapsed={elapsed:F2}s, isDisposed={isDisposed}, cancelled={cancelToken.IsCancellationRequested}, Connected={Connected}, ignoreAllMessages={ignoreAllMessages}, rx={diagRxPackets}, tx={diagTxPackets}");
+                    float elapsedPhase1 = Time.unscaledTime - startTime;
+                    bool hadEstablishedWithoutAccept = peerEstablishedAtTime >= 0f;
+                    isInPhase2 = true;
+
+                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Phase 1 did not receive ACCEPT_CONNECT after {elapsedPhase1:F1}s (peerEstablishedWithoutAccept={hadEstablishedWithoutAccept}). Resetting PeerConnection (SocketId=ALL) and retrying on fresh socket...");
+
+                    // Force EOS to tear down any wedged shared WebRTC PeerConnection (e.g., from EOSFriendSignal) and rebuild fresh.
+                    ResetPeerConnection(hostProductId, socketId);
+
+                    await Task.Delay(PeerResetSettleDelayMs, cancelToken.Token);
+
                     if (!isDisposed && !cancelToken.IsCancellationRequested && !Connected)
                     {
-                        Debug.LogError($"[EosTransport/Client] Connection to host {host} timed out after {ConnectionTimeout.TotalSeconds:F0}s. Please verify the host is currently running and the Product User ID is correct.");
-                        OnConnectionFailed(hostProductId);
+                        socketId = new SocketId { SocketName = RandomString.Generate(20) };
+                        peerEstablishedAtTime = -1f;
+
+                        if (transport.enableRelayFallback && transport.relayControl != RelayControl.ForceRelays)
+                        {
+                            isUsingRelayFallback = true;
+                            transport.ApplyRelayControl(RelayControl.ForceRelays);
+                            transport.RecordRelayFallbackForHost(host);
+                        }
+
+                        TimeSpan phase2Timeout = TimeSpan.FromSeconds(Math.Max(MinPhase2TimeoutSeconds, transport.timeout));
+                        Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect Phase 2 | Host={host}, ForceRelays={isUsingRelayFallback}, Timeout={phase2Timeout.TotalSeconds:F0}s, FreshSocket={socketId.SocketName}");
+                        await RunHandshakePhaseAsync(phase2Timeout, allowWedgedPeerFastAbort: false, cancelToken.Token);
                     }
-                }
-                else
-                {
-                    float elapsed = Time.unscaledTime - connectStartTime;
-                    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() completed successfully in {elapsed:F2}s (Socket={socketId.SocketName})");
                 }
 
                 OnConnected -= SetConnectedComplete;
+
+                    if (!isDisposed && !cancelToken.IsCancellationRequested && !Connected)
+                    {
+                        float totalElapsed = Time.unscaledTime - startTime;
+                        Debug.LogError($"[EosTransport/Client] Connection to host {host} timed out after {totalElapsed:F1}s (ForceRelays: {isUsingRelayFallback}, Socket: {socketId.SocketName}).");
+                        Error = true;
+                        CloseP2PSessionWithUser(hostProductId, socketId);
+                        NotifyDisconnectedOnce();
+                    }
+                else if (Connected)
+                            {
+                                float totalElapsed = Time.unscaledTime - startTime;
+                                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() succeeded in {totalElapsed:F2}s (Phase2={isInPhase2}, ForceRelays={isUsingRelayFallback}, Socket={socketId.SocketName})");
+                            }
             }
             catch (OperationCanceledException)
             {
-                float elapsed = Time.unscaledTime - connectStartTime;
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() cancelled after {elapsed:F2}s (Disconnect called)");
+                float elapsed = Time.unscaledTime - startTime;
+                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() cancelled after {elapsed:F2}s");
             }
             catch (FormatException)
             {
-                Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connection string '{host}' was not in the right format. Did you enter a ProductId?");
+                Debug.LogError($"[EosTransport/Client] Connection string '{host}' was not in the right format. Expected a valid ProductUserId.");
                 Error = true;
-                OnConnectionFailed(hostProductId);
+                NotifyDisconnectedOnce();
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() exception: {ex}");
+                Debug.LogError($"[EosTransport/Client] Connect exception: {ex}");
                 Error = true;
-                OnConnectionFailed(hostProductId);
+                NotifyDisconnectedOnce();
             }
             finally
             {
-                if (Error)
+                    OnConnected -= SetConnectedComplete;
+            }
+        }
+
+        private async Task<bool> RunHandshakePhaseAsync(TimeSpan phaseTimeout, bool allowWedgedPeerFastAbort, CancellationToken token)
+        {
+            phaseInterrupted = new TaskCompletionSource<bool>();
+            peerEstablishedAtTime = -1f;
+            float deadline = Time.unscaledTime + (float)phaseTimeout.TotalSeconds;
+            int resendIntervalMs = Mathf.RoundToInt(ConnectResendIntervalSeconds * 1000f);
+
+            while (!isDisposed && !token.IsCancellationRequested && !Connected)
+            {
+                float now = Time.unscaledTime;
+                float remainingSec = deadline - now;
+                if (remainingSec <= 0f)
                 {
-                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() finally block calling OnConnectionFailed(null) because Error=true");
-                    OnConnectionFailed(null);
+                    break;
+                }
+
+                // If EOS claimed Connection Established (e.g., on an already-established PeerConnection)
+                // yet zero ACCEPT_CONNECT arrived for 4s, the underlying WebRTC tunnel is wedged — abort Phase 1 early to reset it!
+                if (allowWedgedPeerFastAbort && peerEstablishedAtTime >= 0f && (now - peerEstablishedAtTime) >= EstablishedWithoutAcceptTimeoutSeconds)
+                {
+                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Wedged PeerConnection detected: EOS established socket {socketId.SocketName} {(now - peerEstablishedAtTime):F1}s ago, but no ACCEPT_CONNECT received.");
+                    return false;
+                }
+
+                SendInternal(hostProductId, socketId, InternalMessages.CONNECT);
+
+                int waitMs = Math.Min(resendIntervalMs, Math.Max(50, Mathf.RoundToInt(remainingSec * 1000f)));
+                Task delayTask = Task.Delay(waitMs, token);
+                Task completed = await Task.WhenAny(connectedComplete.Task, phaseInterrupted.Task, delayTask);
+
+                if (completed == connectedComplete.Task || Connected)
+                {
+                    return true;
+                }
+
+                if (completed == phaseInterrupted.Task)
+                {
+                    return false;
                 }
             }
+
+            return Connected;
         }
 
-        /* [NEW FIX COMMENTED OUT] Client-side inactivity watchdog
-        public void UpdateInactivityWatchdog(float deltaTime)
+        protected override void OnPeerEstablished(ProductUserId remoteId, SocketId establishedSocket, ConnectionEstablishedType connectionType, NetworkConnectionType networkType)
         {
-            if (!Connected || isDisposed || transport.clientInactivityTimeout <= 0f) return;
-            silentSeconds += Mathf.Min(Mathf.Max(0f, deltaTime), 0.5f);
-            if (silentSeconds >= transport.clientInactivityTimeout)
+            if (isDisposed || Connected || remoteId != hostProductId || !IsTransportSocket(establishedSocket, remoteId))
             {
-                Connected = false;
-                Error = true;
-                CloseP2PSessionWithUser(hostProductId, socketId);
-                OnDisconnected?.Invoke();
-            }
-        }
-        */
-
-        public void Disconnect()
-        {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Disconnect() called | Host={hostAddress}, Socket={socketId.SocketName}, Connected={Connected}, isDisposed={isDisposed}, serverIdNull={serverId == null}");
-
-            isDisposed = true;
-            cancelToken?.Cancel();
-
-            if (serverId != null)
-            {
-                CloseP2PSessionWithUser(serverId, socketId);
-
-                serverId = null;
-            }
-            else
-            {
-                Dispose();
                 return;
             }
 
-            SendInternal(hostProductId, socketId, InternalMessages.DISCONNECT);
+            peerEstablishedAtTime = Time.unscaledTime;
+            // Immediately push a CONNECT packet right after the socket transitions to established.
+            SendInternal(hostProductId, socketId, InternalMessages.CONNECT);
+        }
 
-            Dispose();
+        public void UpdateInactivityWatchdog(float deltaTime)
+        {
+            if (!Connected || isDisposed || transport.clientInactivityTimeout <= 0f)
+            {
+                return;
+            }
 
-            WaitForClose(hostProductId, socketId);
+            // Clamp per-frame delta so a single synchronous scene-load stall never falsely trips the watchdog.
+            silentSeconds += Mathf.Min(Mathf.Max(0f, deltaTime), 0.5f);
+            if (silentSeconds >= transport.clientInactivityTimeout)
+            {
+                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] No packets received from host {hostAddress} for {silentSeconds:F1}s. Resetting stalled P2P session and disconnecting.");
+                Connected = false;
+                Error = true;
+                ResetPeerConnection(hostProductId, socketId);
+                NotifyDisconnectedOnce();
+            }
+        }
 
-            /* [NEW FIX COMMENTED OUT] Send DISCONNECT before CloseConnection
+        public void Disconnect()
+        {
+            if (isDisposed) return;
+
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Disconnect() | Host={hostAddress}, Socket={socketId.SocketName}, Connected={Connected}");
+
+            isDisposed = true;
+            bool wasConnected = Connected;
+            Connected = false;
+            cancelToken?.Cancel();
+
+                ProductUserId targetHost = hostProductId ?? serverId;
+                SocketId currentSocket = socketId;
+                serverId = null;
+
             if (wasConnected && targetHost != null && targetHost.IsValid() && !string.IsNullOrEmpty(currentSocket.SocketName))
             {
                 SendInternal(targetHost, currentSocket, InternalMessages.DISCONNECT);
@@ -202,26 +259,32 @@ namespace EpicTransport
                     CloseP2PSessionWithUser(targetHost, currentSocket);
                 }
             }
-            */
         }
 
-        private void SetConnectedComplete() => connectedComplete.TrySetResult(connectedComplete.Task);
+        private void SetConnectedComplete() => connectedComplete?.TrySetResult(true);
+
+        private void NotifyDisconnectedOnce()
+        {
+            if (isDisposed || disconnectNotified) return;
+            disconnectNotified = true;
+            OnDisconnected?.Invoke();
+        }
 
         protected override void OnReceiveData(byte[] data, ProductUserId clientUserId, int channel)
         {
-            if (ignoreAllMessages)
-            {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] OnReceiveData DROPPED because ignoreAllMessages=true | From={clientUserId}, Ch={channel}, Bytes={data?.Length ?? 0}");
-                return;
-            }
+                if (isDisposed || ignoreAllMessages)
+                {
+                    return;
+                }
 
             if (clientUserId != hostProductId)
             {
-                Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Received a message from an unknown peer {clientUserId} (expected {hostProductId})");
+                Debug.LogWarning($"[EosTransport/Client] Ignored data packet from unexpected peer {clientUserId}.");
                 return;
             }
 
-            OnReceivedData.Invoke(data, channel);
+            silentSeconds = 0f;
+            OnReceivedData?.Invoke(data, channel);
         }
 
         protected override bool IsTransportSocket(SocketId remoteSocketId, ProductUserId remoteId)
@@ -232,30 +295,15 @@ namespace EpicTransport
 
         protected override void OnNewConnection(ref OnIncomingConnectionRequestInfo result)
         {
-            if (result.SocketId.HasValue && IsFriendSignalSocket(result.SocketId.Value))
-            {
-                return;
-            }
-
-            string incomingSocket = result.SocketId.HasValue ? (string)result.SocketId.Value.SocketName : "<null>";
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] OnIncomingConnectionRequest | Remote={result.RemoteUserId}, IncomingSocket={incomingSocket}, ExpectedSocket={socketId.SocketName}, ignoreAllMessages={ignoreAllMessages}, isDisposed={isDisposed}");
-
-            // Ignore incoming requests on sockets that do not belong to this Mirror client (e.g., EOSFriendSignalChannel)
-            if (!result.SocketId.HasValue || string.IsNullOrEmpty(socketId.SocketName) || !string.Equals(result.SocketId.Value.SocketName, socketId.SocketName, StringComparison.OrdinalIgnoreCase))
-            {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Ignoring OnIncomingConnectionRequest due to socket mismatch (Incoming={incomingSocket}, Expected={socketId.SocketName})");
-                return;
-            }
-
-            if (ignoreAllMessages)
-            {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] DROPPING incoming connection request because ignoreAllMessages is true! (Remote={result.RemoteUserId}, Socket={incomingSocket})");
-                return;
-            }
+                if (isDisposed || !result.SocketId.HasValue || string.IsNullOrEmpty(socketId.SocketName) ||
+                    !string.Equals(result.SocketId.Value.SocketName, socketId.SocketName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
 
             if (deadSockets.Contains(result.SocketId.Value.SocketName))
             {
-                Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Received incoming connection request from dead socket {incomingSocket}");
+                Debug.LogWarning("[EosTransport/Client] Ignoring incoming connection request from dead socket.");
                 return;
             }
 
@@ -271,7 +319,7 @@ namespace EpicTransport
                         SocketId = result.SocketId
                     };
                     Result res = p2p.AcceptConnection(ref acceptOptions);
-                    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] AcceptConnection from host {result.RemoteUserId} (Socket={incomingSocket}) result={res}");
+                    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] AcceptConnection from host {result.RemoteUserId} (Socket={result.SocketId.Value.SocketName}) -> {res}");
                 }
                 else
                 {
@@ -280,51 +328,74 @@ namespace EpicTransport
             }
             else
             {
-                Debug.LogError($"[EosTransport/Client] P2P Acceptance Request from unknown host ID. Expected: {hostProductId}, Received: {result.RemoteUserId}");
+                Debug.LogWarning($"[EosTransport/Client] P2P Acceptance Request from unknown host ID. Expected: {hostProductId}, Received: {result.RemoteUserId}");
             }
         }
 
-        protected override void OnReceiveInternalData(InternalMessages type, ProductUserId clientUserId, SocketId socketId)
+        protected override void OnReceiveInternalData(InternalMessages type, ProductUserId clientUserId, SocketId incomingSocketId)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] OnReceiveInternalData | Type={type}, From={clientUserId}, Socket={socketId.SocketName}, ExpectedSocket={this.socketId.SocketName}, ignoreAllMessages={ignoreAllMessages}, Connected={Connected}, isDisposed={isDisposed}");
-
-            if (ignoreAllMessages)
+            if (isDisposed || ignoreAllMessages)
             {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] DROPPING internal message {type} because ignoreAllMessages=true!");
                 return;
             }
+
+                if (clientUserId != hostProductId || !IsTransportSocket(incomingSocketId, clientUserId))
+                {
+                    return;
+                }
+
+            silentSeconds = 0f;
 
             switch (type)
             {
                 case InternalMessages.ACCEPT_CONNECT:
+                    if (Connected)
+                    {
+                        return;
+                    }
                     Connected = true;
-                    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] ACCEPT_CONNECT received -> Connection established! Invoking OnConnected.");
-                    OnConnected.Invoke();
+                    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] ACCEPT_CONNECT received -> Connection established! (ForceRelays={isUsingRelayFallback}, Socket={socketId.SocketName})");
+                    OnConnected?.Invoke();
                     break;
                 case InternalMessages.DISCONNECT:
                     Connected = false;
-                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] DISCONNECT received from {clientUserId} -> Invoking OnDisconnected.");
-                    OnDisconnected.Invoke();
+                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] DISCONNECT received from host {hostAddress}.");
+                    CloseP2PSessionWithUser(hostProductId, socketId);
+                    NotifyDisconnectedOnce();
                     break;
                 default:
-                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Received unknown internal message type: {type}");
+                    Debug.LogWarning($"[EosTransport/Client] Received unknown message type: {type}");
                     break;
             }
         }
 
-        public void Send(byte[] data, int channelId) => Send(hostProductId, socketId, data, (byte)channelId);
+        public void Send(byte[] data, int channelId)
+        {
+            if (isDisposed || hostProductId == null) return;
+            Send(hostProductId, socketId, data, (byte)channelId);
+        }
 
         protected override void OnConnectionFailed(ProductUserId remoteId)
         {
-            Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] OnConnectionFailed | Remote={remoteId}, isDisposed={isDisposed}, Connected={Connected}, Error={Error}");
             if (isDisposed) return;
-            OnDisconnected.Invoke();
+
+            // During Phase 1 handshake (before Connected), let Connect() immediately reset the PeerConnection and run Phase 2.
+            if (!Connected && !isInPhase2 && phaseInterrupted != null)
+            {
+                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Phase 1 closed/failed early for {remoteId} -> escalating immediately to Phase 2.");
+                phaseInterrupted.TrySetResult(true);
+                return;
+            }
+
+            Connected = false;
+            Error = true;
+            NotifyDisconnectedOnce();
         }
 
         public void EosNotInitialized()
         {
-            Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] EosNotInitialized() -> Invoking OnDisconnected.");
-            OnDisconnected.Invoke();
+            Error = true;
+            NotifyDisconnectedOnce();
         }
     }
 }

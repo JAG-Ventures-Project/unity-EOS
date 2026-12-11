@@ -21,7 +21,7 @@ namespace EOS.P2P
         [SerializeField] private bool autoRejoinMatch = true;
 
         private bool _isVoluntaryDisconnect;
-        /* [NEW FIX COMMENTED OUT] private Coroutine _switchHostCoroutine; */
+        private Coroutine _switchHostCoroutine;
 
         public static EOSNetworkManager Instance => singleton as EOSNetworkManager;
 
@@ -110,7 +110,8 @@ namespace EOS.P2P
         public void StartEosHost(string targetScene = null)
         {
             Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StartEosHost(targetScene='{targetScene}') | ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, maxConnections={maxConnections}");
-            /* [NEW FIX COMMENTED OUT] CancelSwitchHostRoutine(); */
+            CancelSwitchHostRoutine();
+            _isVoluntaryDisconnect = false;
             onlineScene = targetScene;
             StartHost();
         }
@@ -125,19 +126,13 @@ namespace EOS.P2P
                 return;
             }
 
-            /* [NEW FIX COMMENTED OUT]
             CancelSwitchHostRoutine();
+            _isVoluntaryDisconnect = false;
+
             if (NetworkServer.active || NetworkClient.active || (_eosTransport != null && (_eosTransport.ClientActive() || _eosTransport.ServerActive())))
             {
-                _switchHostCoroutine = StartCoroutine(SwitchHostRoutine(hostProductUserId));
-                return;
-            }
-            */
-
-            if (NetworkServer.active || NetworkClient.active)
-            {
                 Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] Starting SwitchHostRoutine for host='{hostProductUserId}'");
-                StartCoroutine(SwitchHostRoutine(hostProductUserId));
+                _switchHostCoroutine = StartCoroutine(SwitchHostRoutine(hostProductUserId));
                 return;
             }
 
@@ -147,7 +142,6 @@ namespace EOS.P2P
 
         public void ConnectToHost(string hostProductUserId) => StartEosClient(hostProductUserId);
 
-        /* [NEW FIX COMMENTED OUT]
         private void CancelSwitchHostRoutine()
         {
             if (_switchHostCoroutine != null)
@@ -157,12 +151,11 @@ namespace EOS.P2P
                 _isVoluntaryDisconnect = false;
             }
         }
-        */
 
         private System.Collections.IEnumerator SwitchHostRoutine(string hostProductUserId)
         {
             Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] SwitchHostRoutine BEGIN -> target='{hostProductUserId}' | ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, ClientConnected={NetworkClient.isConnected}");
-            _isVoluntaryDisconnect = true;
+            _isVoluntaryDisconnect = NetworkServer.active || NetworkClient.active || NetworkClient.isConnected;
 
             string savedOfflineScene = offlineScene;
             offlineScene = string.Empty;
@@ -194,8 +187,6 @@ namespace EOS.P2P
                 yield return null;
             }
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] SwitchHostRoutine post-wait | ClientActive={NetworkClient.active}, ServerActive={NetworkServer.active}, TransportClientActive={_eosTransport?.ClientActive()}, TransportServerActive={_eosTransport?.ServerActive()}");
-
             if (NetworkClient.active)
             {
                 NetworkClient.Shutdown();
@@ -204,18 +195,16 @@ namespace EOS.P2P
             {
                 NetworkServer.Shutdown();
             }
-
-            /* [NEW FIX COMMENTED OUT]
-            if (_eosTransport.ClientActive() || _eosTransport.ServerActive())
+            if (_eosTransport != null && (_eosTransport.ClientActive() || _eosTransport.ServerActive()))
             {
                 _eosTransport.Shutdown();
             }
-            */
 
             yield return null;
 
             offlineScene = savedOfflineScene;
             _isVoluntaryDisconnect = false;
+            _switchHostCoroutine = null;
 
             Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] SwitchHostRoutine calling StartClient() -> host='{hostProductUserId}'");
             networkAddress = hostProductUserId;
@@ -224,9 +213,14 @@ namespace EOS.P2P
 
         public void StopNetwork()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StopNetwork() | ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, ClientConnected={NetworkClient.isConnected}, TransportClientActive={_eosTransport?.ClientActive()}, TransportServerActive={_eosTransport?.ServerActive()}");
-            /* [NEW FIX COMMENTED OUT] CancelSwitchHostRoutine(); */
-            _isVoluntaryDisconnect = true;
+            bool wasActive = NetworkServer.active || NetworkClient.active || NetworkClient.isConnected;
+            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StopNetwork() | wasActive={wasActive}, ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, ClientConnected={NetworkClient.isConnected}, TransportClientActive={_eosTransport?.ClientActive()}, TransportServerActive={_eosTransport?.ServerActive()}");
+            CancelSwitchHostRoutine();
+
+            // Only mark voluntary disconnect when Mirror is actually stopping an active session;
+            // otherwise _isVoluntaryDisconnect would leak as true into the next StartClient()!
+            _isVoluntaryDisconnect = wasActive;
+
             if (NetworkServer.active && NetworkClient.isConnected)
             {
                 StopHost();
@@ -243,17 +237,15 @@ namespace EOS.P2P
                 }
             }
 
-            /* [NEW FIX COMMENTED OUT]
-            if (_eosTransport.ClientActive() || _eosTransport.ServerActive())
+            if (_eosTransport != null && (_eosTransport.ClientActive() || _eosTransport.ServerActive()))
             {
                 _eosTransport.Shutdown();
             }
-            */
 
-            if (_eosTransport != null && (_eosTransport.ClientActive() || _eosTransport.ServerActive()))
-            {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StopNetwork() finished Mirror stop, BUT EosTransport is STILL ACTIVE! (ClientActive={_eosTransport.ClientActive()}, ServerActive={_eosTransport.ServerActive()})");
-            }
+                if (!NetworkServer.active && !NetworkClient.active && !NetworkClient.isConnected)
+                {
+                    _isVoluntaryDisconnect = false;
+                }
 
             if (!string.IsNullOrEmpty(offlineScene))
             {
@@ -281,6 +273,7 @@ namespace EOS.P2P
 
         public override void OnStartClient()
         {
+            _isVoluntaryDisconnect = false;
             base.OnStartClient();
             Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStartClient | networkAddress='{networkAddress}'");
         }
@@ -337,6 +330,7 @@ namespace EOS.P2P
 
         public override void OnStartServer()
         {
+            _isVoluntaryDisconnect = false;
             Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStartServer | onlineScene='{onlineScene}', offlineScene='{offlineScene}', activeScene='{SceneManager.GetActiveScene().name}'");
             base.OnStartServer();
             _eosTransport.ConnectionFilter = ValidateTransportConnection;

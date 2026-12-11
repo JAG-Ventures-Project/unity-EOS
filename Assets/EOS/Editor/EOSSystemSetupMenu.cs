@@ -164,7 +164,7 @@ namespace EOS.Editor
             GameObject overlay = InstantiateFriendsSystem();
             EnsureEventSystem();
 
-                Undo.CollapseUndoOperations(group);
+            Undo.CollapseUndoOperations(group);
 
             if (overlay != null)
             {
@@ -461,6 +461,15 @@ namespace EOS.Editor
                 isInScene: EOSSystemSetup.HasAnalyticsInScene,
                 onAdd: () => EOSSystemSetup.AddAnalyticsSystem(),
                 onSelect: () => SelectObjectByName("AnalyticsManager")
+            );
+
+            DrawSystemCard(
+                title: "8. Network Simulator Assets",
+                description: "Creates default Home Broadband & Mobile presets, ProfilesPresetLibrary, and a default Scenario inside Assets/EOS Network Simulator.",
+                prefabs: "ProfilesPresetLibrary.asset, DefaultNetworkScenario.asset",
+                isInScene: EOSNetworkSimulatorSetupTool.HasLibraryAsset,
+                onAdd: () => EOSNetworkSimulatorSetupTool.CreateDefaultSimulatorAssets(),
+                onSelect: () => EOSNetworkSimulatorSetupTool.SelectLibraryAsset()
             );
 
             EditorGUILayout.EndScrollView();

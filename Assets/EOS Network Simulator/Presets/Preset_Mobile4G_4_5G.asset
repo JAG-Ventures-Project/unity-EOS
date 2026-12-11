@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 14a809c7e8f310b4b829b30304effb7d, type: 3}
+  m_Name: Preset_Mobile4G_4_5G
+  m_EditorClassIdentifier: EOS.NetworkSimulator::NetworkSimulator.NetworkProfilePresetSO
+  presetName: Mobile 4G / 4.5G
+  description: Standard modern LTE mobile profile
+  asymmetric: 0
+  uplink:
+    PacketDelayMs: 90
+    PacketJitterMs: 20
+    PacketLossPercent: 4
+    PacketLossInterval: 0
+    PacketInflationBytes: 0
+    BitrateCapKbps: 0
+    BlackholeEnabled: 0
+  downlink:
+    PacketDelayMs: 90
+    PacketJitterMs: 20
+    PacketLossPercent: 4
+    PacketLossInterval: 0
+    PacketInflationBytes: 0
+    BitrateCapKbps: 0
+    BlackholeEnabled: 0

@@ -1624,6 +1624,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4787100301597052454, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4787100301597052454, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
+      propertyPath: transport
+      value: 
+      objectReference: {fileID: 5366070713162677961}
     - target: {fileID: 4838008261467565310, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
       propertyPath: m_Name
       value: NetworkManager
@@ -1631,8 +1639,77 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4838008261467565310, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5366070713162677961}
+    - targetCorrespondingSourceObject: {fileID: 4838008261467565310, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5366070713162677960}
+    - targetCorrespondingSourceObject: {fileID: 4838008261467565310, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5366070713162677962}
   m_SourcePrefab: {fileID: 100100000, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
+--- !u!1 &5366070713162677958 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4838008261467565310, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
+  m_PrefabInstance: {fileID: 5366070713162677957}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5366070713162677959 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 7225598547325231602, guid: 1bc32efdf08e9584caacdfd236eae189, type: 3}
+  m_PrefabInstance: {fileID: 5366070713162677957}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5366070713162677958}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f5f2d307354f3ea49b3ea12e6763a9fe, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Mirror.Transports::EpicTransport.EosTransport
+--- !u!114 &5366070713162677960
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5366070713162677958}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5725bbc2dc18b441af762823434c980, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: EOS.NetworkSimulator::NetworkSimulator.NetworkSimulator
+  simulatorTransport: {fileID: 5366070713162677961}
+  presetLibrary: {fileID: 11400000, guid: a289f0cd0c2c62a4c9551229c87d6a49, type: 2}
+  defaultScenario: {fileID: 11400000, guid: fc272014ffbd1174fb412474af81549f, type: 2}
+  startEnabled: 0
+  autoRunScenario: 0
+--- !u!114 &5366070713162677961
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5366070713162677958}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c75a2541a5f74c244a63fbafe3ee2130, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: EOS.NetworkSimulator::NetworkSimulator.NetworkSimulatorTransport
+  wrappedTransport: {fileID: 5366070713162677959}
+--- !u!114 &5366070713162677962
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5366070713162677958}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6bad0cf0302932949ac688d827a31184, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: EOS.NetworkSimulator::NetworkSimulator.NetSimDebugMenu
+  networkSimulator: {fileID: 5366070713162677960}
+  startCollapsed: 1
 --- !u!1001 &6609283735774560876
 PrefabInstance:
   m_ObjectHideFlags: 0

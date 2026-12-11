@@ -195,16 +195,13 @@ namespace EOS.Lobby
                 return true;
             }
 
-            bool allowed = _state.IsRejoinAllowed(productUserId);
-            UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> {(allowed ? "ALLOW" : "DENY")} (AllowedRejoinersCount={_state.AllowedRejoiners.Count})");
-            return allowed;
-
-            /* [NEW FIX COMMENTED OUT] Live lobby membership fallback when StartGame snapshot raced
             if (_state.IsRejoinAllowed(productUserId))
             {
+                UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> ALLOW (whitelisted, count={_state.AllowedRejoiners.Count})");
                 return true;
             }
 
+            // Fallback: allow users currently in the active EOS lobby even if they joined right as StartGame snapshotted.
             ProductUserId puid = ProductUserId.FromString(productUserId);
             if (puid != null && puid.IsValid() && _state.TryCopyCurrentDetails(_lobbyHandle, out LobbyDetails details))
             {
@@ -213,12 +210,13 @@ namespace EOS.Lobby
                 if (isMember)
                 {
                     _state.AllowedRejoiners.Add(productUserId);
+                    UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> ALLOW (live lobby member fallback)");
                     return true;
                 }
             }
 
+            UnityEngine.Debug.LogWarning($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> DENY (AllowedRejoinersCount={_state.AllowedRejoiners.Count})");
             return false;
-            */
         }
 
         private void HandleLobbyDisconnected(string error)

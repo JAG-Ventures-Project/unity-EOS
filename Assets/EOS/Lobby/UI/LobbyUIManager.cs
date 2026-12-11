@@ -287,15 +287,11 @@ namespace EOS.Lobby
         {
             Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleOnGameStarted | host='{hostAddress}', IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}, IsServerActive={NetworkService.Current.IsServerActive}, IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}");
 
-            // OLD CODE RESTORED (new fix only checked IsClientConnected and guarded empty hostAddress):
-            if (NetworkService.Current.IsClientActive || NetworkService.Current.IsClientConnected)
-            {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleOnGameStarted EARLY RETURN! IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
-                return;
-            }
+                if (NetworkService.Current.IsClientConnected)
+                {
+                    return;
+                }
 
-            /* [NEW FIX COMMENTED OUT]
-            if (NetworkService.Current.IsClientConnected) return;
             if (string.IsNullOrEmpty(hostAddress))
             {
                 Debug.LogError("[LobbyUIManager] Cannot join started match: host address is empty.");
@@ -303,7 +299,6 @@ namespace EOS.Lobby
                 NotificationManager.Show("Failed to start match: host address unavailable.", NotificationType.Error);
                 return;
             }
-            */
 
             SetLobbyButtonsInteractable(false);
 
@@ -403,7 +398,6 @@ namespace EOS.Lobby
                 return;
             }
 
-            /* [NEW FIX COMMENTED OUT] Restore lobby/menu UI on unexpected disconnect
             if (_lobby.IsInLobby && !_lobby.HasGameStarted)
             {
                 RestoreInLobbyUI();
@@ -413,7 +407,6 @@ namespace EOS.Lobby
                 SetPanelState(isInLobby: false);
                 SetMenuButtonsInteractable(true);
             }
-            */
 
             NotificationManager.Show("Disconnected from server.", NotificationType.Warning);
         }
@@ -442,18 +435,11 @@ namespace EOS.Lobby
                 SetPanelState(isInLobby: false);
                 SetMenuButtonsInteractable(true);
             }
-            else
-            {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleAutoRejoinStateChanged fell through! Neither branch restored UI (IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted})");
-            }
-
-            /* [NEW FIX COMMENTED OUT] Fallback UI restore when IsInLobby && HasGameStarted && not connected
             else if (!NetworkService.Current.IsClientConnected && !NetworkService.Current.IsClientActive)
             {
                 SetPanelState(isInLobby: false);
                 SetMenuButtonsInteractable(true);
             }
-            */
 
             if (!string.IsNullOrEmpty(message))
             {

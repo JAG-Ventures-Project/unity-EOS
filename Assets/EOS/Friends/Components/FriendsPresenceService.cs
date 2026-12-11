@@ -154,6 +154,14 @@ namespace EOS.Friends
         {
             if (string.IsNullOrEmpty(peerPuid)) return false;
 
+            // If this peer is still in our active Mirror session (e.g., EOSFriendSignal closed during a P2P reset),
+            // keep their presence intact and allow quick re-probe instead of marking them Offline for 18s.
+            if (NetworkService.Current.IsPlayerInSession(peerPuid))
+            {
+                _probeCooldownUntil[peerPuid] = Time.unscaledTime + 2f;
+                return false;
+            }
+
             bool hadState = _onlinePuids.Remove(peerPuid);
             hadState |= _peerPresence.Remove(peerPuid);
             hadState |= _peerLobbyId.Remove(peerPuid);

@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 05b99cd932ccb924c9e3d563752ab3b8, type: 3}
+  m_Name: ProfilesPresetLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::NetworkSimulator.ProfilesPresetLibrarySO
+  defaultPreset: {fileID: 11400000, guid: dc5c6b0a11a81b249b7ede8f802f409d, type: 2}
+  presets:
+  - {fileID: 11400000, guid: dc5c6b0a11a81b249b7ede8f802f409d, type: 2}
+  - {fileID: 11400000, guid: 8e8cf9f5943268d43a7de6520c8c1b60, type: 2}
+  - {fileID: 11400000, guid: 94418e3848b3a1843a71fec9aa72e494, type: 2}
+  - {fileID: 11400000, guid: cb0e69446e296fc428bcab38058e94a4, type: 2}
+  - {fileID: 11400000, guid: 8dd4ef3b5af9b0248a721dd8c252c5f2, type: 2}
+  - {fileID: 11400000, guid: bca213b676c5fe1488c0249ba4dbea99, type: 2}

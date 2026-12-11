@@ -46,9 +46,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Mirror.Transports::EpicTransport.EosTransport
   Channels: 0200000000000000
-  timeout: 8
+  timeout: 15
+  enableRelayFallback: 1
+  clientInactivityTimeout: 12
+  serverInactivityTimeout: 15
   maxFragments: 55
-  ignoreCachedMessagesAtStartUpInSeconds: 2
+  ignoreCachedMessagesAtStartUpInSeconds: 0
   relayControl: 1
 --- !u!114 &4787100301597052454
 MonoBehaviour:
@@ -73,8 +76,8 @@ MonoBehaviour:
   transport: {fileID: 7225598547325231602}
   networkAddress: localhost
   maxConnections: 100
-  disconnectInactiveConnections: 0
-  disconnectInactiveTimeout: 60
+  disconnectInactiveConnections: 1
+  disconnectInactiveTimeout: 15
   authenticator: {fileID: 0}
   playerPrefab: {fileID: 7690481827989922294, guid: e9f8b86a33738b142ac28d2dc0fd813c, type: 3}
   autoCreatePlayer: 1
