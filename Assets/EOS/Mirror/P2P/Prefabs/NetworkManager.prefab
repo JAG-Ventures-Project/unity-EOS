@@ -11,6 +11,9 @@ GameObject:
   - component: {fileID: 1132778129588629137}
   - component: {fileID: 7225598547325231602}
   - component: {fileID: 4787100301597052454}
+  - component: {fileID: 648853568537674346}
+  - component: {fileID: 666551386924752454}
+  - component: {fileID: 8230098355653664615}
   m_Layer: 0
   m_Name: NetworkManager
   m_TagString: Untagged
@@ -73,7 +76,7 @@ MonoBehaviour:
   offlineScene: Assets/EOS/Scenes/Lobby.unity
   onlineScene: Assets/EOS/Scenes/GameScene.unity
   offlineSceneLoadDelay: 0
-  transport: {fileID: 7225598547325231602}
+  transport: {fileID: 648853568537674346}
   networkAddress: localhost
   maxConnections: 100
   disconnectInactiveConnections: 1
@@ -101,3 +104,47 @@ MonoBehaviour:
   timeInterpolationGui: 0
   autoRejoinMatch: 1
   petPrefab: {fileID: 8050201846742064950, guid: 2a938568bf07a7047a0921068015584f, type: 3}
+--- !u!114 &648853568537674346
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4838008261467565310}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c75a2541a5f74c244a63fbafe3ee2130, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: EOS.NetworkSimulator::NetworkSimulator.NetworkSimulatorTransport
+  wrappedTransport: {fileID: 7225598547325231602}
+--- !u!114 &666551386924752454
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4838008261467565310}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5725bbc2dc18b441af762823434c980, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: EOS.NetworkSimulator::NetworkSimulator.NetworkSimulator
+  simulatorTransport: {fileID: 648853568537674346}
+  presetLibrary: {fileID: 11400000, guid: a289f0cd0c2c62a4c9551229c87d6a49, type: 2}
+  defaultScenario: {fileID: 11400000, guid: fc272014ffbd1174fb412474af81549f, type: 2}
+  startEnabled: 0
+  autoRunScenario: 0
+--- !u!114 &8230098355653664615
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4838008261467565310}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6bad0cf0302932949ac688d827a31184, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: EOS.NetworkSimulator::NetworkSimulator.NetSimDebugMenu
+  networkSimulator: {fileID: 666551386924752454}
+  startCollapsed: 1
