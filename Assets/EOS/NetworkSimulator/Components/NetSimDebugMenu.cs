@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-using EOS.Test.Analytics;
+using EOS.Core;
+using EOS.P2P;
+using Epic.OnlineServices;
+using Epic.OnlineServices.P2P;
 using Mirror;
 using UnityEngine;
 
@@ -19,6 +22,21 @@ namespace NetworkSimulator
         {
             Simulator = 0,
             Diagnostics = 1
+        }
+
+        // Small value-type entry (16 bytes <= 32-byte struct threshold per design_patterns.md §2.6).
+        private readonly struct RemotePingEntry
+        {
+            public readonly int ConnectionId;
+            public readonly int PingMs;
+            public readonly string DisplayName;
+
+            public RemotePingEntry(int connectionId, int pingMs, string displayName)
+            {
+                ConnectionId = connectionId;
+                PingMs = pingMs;
+                DisplayName = displayName;
+            }
         }
 
         private const float PanelWidth = 376f;
@@ -66,13 +84,17 @@ namespace NetworkSimulator
         private Transport _hookedTransport;
         private bool _wasNetActive;
 
-        // Analytics state (EOS.Test.Analytics)
-        private NetworkDiagnosticsManager _diagnosticsManager;
-        private PingAnalyticsManager _pingManager;
-        private NetworkPerformanceStats _cachedDiagnostics;
-        private bool _hasDiagnosticsManager;
-        private bool _probingEnabled;
-        private float _analyticsResolveTimer;
+        // Self-contained Mirror + EOS diagnostics (zero dependency on EOS.Test.Analytics)
+        private const float EosRoutePollIntervalSec = 2.0f;
+        private const float PingRefreshIntervalSec = 0.5f;
+
+        private readonly List<RemotePingEntry> _remotePings = new List<RemotePingEntry>(8);
+        private float _eosPollTimer = EosRoutePollIntervalSec;
+        private float _pingRefreshTimer = PingRefreshIntervalSec;
+        private string _cachedNatType = "Unknown";
+        private ulong _eosIncomingQueued;
+        private ulong _eosOutgoingQueued;
+        private float _avgRemoteClientRttMs;
 
         // Cached IMGUI textures & styles
         private Texture2D _panelBgTex;
@@ -143,14 +165,15 @@ namespace NetworkSimulator
             HookNetworkEvents();
             if (!_isCollapsed)
             {
-                EnsureAnalyticsSubscribed();
+                QueryEosRouteStatus();
+                RefreshRemotePings();
             }
         }
 
         private void OnDisable()
         {
             UnhookNetworkEvents();
-            UnsubscribeAnalytics();
+            _remotePings.Clear();
             _lastMenuGuiRect = Rect.zero;
         }
 
@@ -188,14 +211,18 @@ namespace NetworkSimulator
                 return;
             }
 
-            if (_diagnosticsManager == null || _pingManager == null)
+            _pingRefreshTimer += dt;
+            if (_pingRefreshTimer >= PingRefreshIntervalSec)
             {
-                _analyticsResolveTimer += dt;
-                if (_analyticsResolveTimer >= 0.5f)
-                {
-                    _analyticsResolveTimer = 0f;
-                    EnsureAnalyticsSubscribed();
-                }
+                _pingRefreshTimer = 0f;
+                RefreshRemotePings();
+            }
+
+            _eosPollTimer += dt;
+            if (_eosPollTimer >= EosRoutePollIntervalSec)
+            {
+                _eosPollTimer = 0f;
+                QueryEosRouteStatus();
             }
         }
 
@@ -205,8 +232,6 @@ namespace NetworkSimulator
 
             if (_isCollapsed)
             {
-                SetAnalyticsProbing(false);
-
                 Rect pillRect = new Rect(
                     Margin,
                     Screen.height - CollapsedPillHeight - Margin,
@@ -218,13 +243,12 @@ namespace NetworkSimulator
                 if (GUI.Button(pillRect, "[+] Network Sim", _buttonStyle))
                 {
                     _isCollapsed = false;
-                    EnsureAnalyticsSubscribed();
+                    QueryEosRouteStatus();
+                    RefreshRemotePings();
                 }
 
                 return;
             }
-
-            SetAnalyticsProbing(true);
 
             INetworkSimulatorApi api = Api;
             bool hasToast = !string.IsNullOrEmpty(_statusToast) && Time.unscaledTimeAsDouble < _statusToastUntil;
@@ -251,7 +275,6 @@ namespace NetworkSimulator
             {
                 GUI.FocusControl(null);
                 _isCollapsed = true;
-                SetAnalyticsProbing(false);
                 return;
             }
 
@@ -283,7 +306,8 @@ namespace NetworkSimulator
                     GUI.FocusControl(null);
                     _activeTab = DebugMenuTab.Diagnostics;
                     _scrollPos = Vector2.zero;
-                    EnsureAnalyticsSubscribed();
+                    QueryEosRouteStatus();
+                    RefreshRemotePings();
                 }
             }
 
@@ -383,9 +407,7 @@ namespace NetworkSimulator
             // Latency, Diagnostics & Integrity block: header + 3 lines + spacing
             h += 18f + DiagLineHeight * 3f + 6f;
             // Player Pings block: header + at least 1 row (or 1 per remote player)
-            int pingRows = _pingManager != null && _pingManager.LatestPings != null && _pingManager.LatestPings.Count > 0
-                ? _pingManager.LatestPings.Count
-                : 1;
+            int pingRows = _remotePings.Count > 0 ? _remotePings.Count : 1;
             h += 18f + DiagLineHeight * pingRows + 6f;
             return h;
         }
@@ -647,14 +669,22 @@ namespace NetworkSimulator
             DirectionTelemetryReport dn = simDn.TotalPackets > 0 ? simDn : msgDn;
 
             // --- Block 1: Uplink (TX / Outbound) ---
-            GUI.Label(new Rect(0f, y, width, 18f), "UPLINK  (TX / Outbound Messages)", _diagHeaderStyle);
+            bool usingSimUp = simUp.TotalPackets > 0;
+            GUI.Label(new Rect(0f, y, width, 18f), usingSimUp ? "UPLINK  (Wire Batch TX)" : "UPLINK  (Mirror Msg TX)", _diagHeaderStyle);
             y += 18f;
 
             _sb.Clear();
-            _sb.Append("Size (Msg) : <b>").Append(up.LastSizeBytes).Append(" B</b>  avg ")
+            _sb.Append(usingSimUp ? "Size (Wire): <b>" : "Size (Msg) : <b>").Append(up.LastSizeBytes).Append(" B</b>  avg ")
                .Append(up.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append(" | ")
-               .Append(up.MinSizeBytes).Append('-').Append(up.MaxSizeBytes).Append(" B  (infl +")
-               .Append(simUp.InflatedBytesPerSec).Append(" B/s)");
+               .Append(up.MinSizeBytes).Append('-').Append(up.MaxSizeBytes).Append(" B");
+            if (simUp.InflatedBytesPerSec > 0)
+            {
+                _sb.Append(" (infl +").Append(simUp.InflatedBytesPerSec).Append(" B/s)");
+            }
+            else if (usingSimUp && msgUp.TotalPackets > 0)
+            {
+                _sb.Append(" (msg ").Append(msgUp.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append("B)");
+            }
             GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
             y += DiagLineHeight;
 
@@ -683,13 +713,18 @@ namespace NetworkSimulator
             y += DiagLineHeight + 6f;
 
             // --- Block 2: Downlink (RX / Inbound) & EOS Wire ---
-            GUI.Label(new Rect(0f, y, width, 18f), "DOWNLINK & EOS WIRE", _diagHeaderStyle);
+            bool usingSimDn = simDn.TotalPackets > 0;
+            GUI.Label(new Rect(0f, y, width, 18f), usingSimDn ? "DOWNLINK (Wire Batch RX) & EOS" : "DOWNLINK & EOS WIRE", _diagHeaderStyle);
             y += 18f;
 
             _sb.Clear();
-            _sb.Append("Size (Msg) : <b>").Append(dn.LastSizeBytes).Append(" B</b>  avg ")
+            _sb.Append(usingSimDn ? "Size (Wire): <b>" : "Size (Msg) : <b>").Append(dn.LastSizeBytes).Append(" B</b>  avg ")
                .Append(dn.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append(" | ")
                .Append(dn.MinSizeBytes).Append('-').Append(dn.MaxSizeBytes).Append(" B");
+            if (usingSimDn && msgDn.TotalPackets > 0)
+            {
+                _sb.Append(" (msg ").Append(msgDn.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append("B)");
+            }
             GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
             y += DiagLineHeight;
 
@@ -725,40 +760,52 @@ namespace NetworkSimulator
             GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
             y += DiagLineHeight;
 
-            string nat = string.IsNullOrEmpty(_cachedDiagnostics.natType) ? "Unknown" : _cachedDiagnostics.natType;
+            int sendRate = NetworkServer.active
+                ? NetworkServer.sendRate
+                : (NetworkManager.singleton != null ? NetworkManager.singleton.sendRate : 0);
             _sb.Clear();
-            _sb.Append("EOS Wire   : Q ").Append(_cachedDiagnostics.incomingPacketsQueued)
-               .Append(" in / ").Append(_cachedDiagnostics.outgoingPacketsQueued)
-               .Append(" out | NAT <b>").Append(nat)
-               .Append("</b> | Rate ").Append(_cachedDiagnostics.serverSendRate).Append(" Hz");
-            GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _hasDiagnosticsManager ? _labelStyle : _mutedStyle);
+            _sb.Append("EOS Wire   : Q ").Append(_eosIncomingQueued)
+               .Append(" in / ").Append(_eosOutgoingQueued)
+               .Append(" out | NAT <b>").Append(_cachedNatType)
+               .Append("</b> | Rate ").Append(sendRate).Append(" Hz");
+            GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
             y += DiagLineHeight + 6f;
 
-            // --- Block 3: Latency, Diagnostics & Integrity ---
-            GUI.Label(new Rect(0f, y, width, 18f), "LATENCY, DIAGNOSTICS & INTEGRITY", _diagHeaderStyle);
+            // --- Block 3: Latency, Snapshot Buffer & Integrity (100% Native Mirror + Simulator) ---
+            GUI.Label(new Rect(0f, y, width, 18f), "LATENCY, BUFFER & INTEGRITY", _diagHeaderStyle);
             y += 18f;
 
-            string rttColor = GetMsColorHex(_cachedDiagnostics.rttMs, 60f, 120f);
-            string lossColor = _cachedDiagnostics.packetLossPercent == 0f
+            bool isHost = NetworkServer.active;
+            float rttMs = isHost
+                ? _avgRemoteClientRttMs
+                : (NetworkClient.isConnected ? Mathf.Max(0f, (float)(NetworkTime.rtt * 1000.0)) : 0f);
+            float rttJitterMs = NetworkClient.isConnected ? Mathf.Max(0f, (float)(NetworkTime.rttVariance * 1000.0)) : 0f;
+            float offsetMs = NetworkClient.isConnected ? (float)(NetworkTime.offset * 1000.0) : 0f;
+            float bufferMs = (float)(NetworkClient.bufferTime * 1000.0);
+
+            int totalDropped = simUp.DroppedPackets + simDn.DroppedPackets;
+            int totalSimAttempted = simUp.TotalPackets + simDn.TotalPackets + totalDropped;
+            float simLossPct = totalSimAttempted > 0 ? (totalDropped * 100f) / totalSimAttempted : 0f;
+
+            string rttColor = GetMsColorHex(rttMs, 60f, 120f);
+            string lossColor = simLossPct == 0f
                 ? "#5CE67A"
-                : (_cachedDiagnostics.packetLossPercent < 2f ? "#FFD147" : "#FF6B6B");
+                : (simLossPct < 2f ? "#FFD147" : "#FF6B6B");
 
             _sb.Clear();
             _sb.Append("Raw RTT    : <color=").Append(rttColor).Append("><b>")
-               .Append(_cachedDiagnostics.rttMs.ToString("0", CultureInfo.InvariantCulture)).Append(" ms</b></color>")
-               .Append(" | Jit ±").Append(_cachedDiagnostics.jitterMs.ToString("0.0", CultureInfo.InvariantCulture))
+               .Append(rttMs.ToString("0.0", CultureInfo.InvariantCulture)).Append(" ms</b></color>")
+               .Append(" | Jit ±").Append(rttJitterMs.ToString("0.0", CultureInfo.InvariantCulture))
                .Append(" ms | Loss <color=").Append(lossColor).Append("><b>")
-               .Append(_cachedDiagnostics.packetLossPercent.ToString("0.0", CultureInfo.InvariantCulture)).Append("%</b></color>");
-            GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _hasDiagnosticsManager ? _labelStyle : _mutedStyle);
+               .Append(simLossPct.ToString("0.0", CultureInfo.InvariantCulture)).Append("%</b></color>");
+            GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
             y += DiagLineHeight;
 
-            string respColor = GetMsColorHex(_cachedDiagnostics.inputResponsivenessMs, 50f, 100f);
             _sb.Clear();
-            _sb.Append("Input Resp : <color=").Append(respColor).Append("><b>")
-               .Append(_cachedDiagnostics.inputResponsivenessMs.ToString("0.0", CultureInfo.InvariantCulture)).Append(" ms</b></color>")
-               .Append(" | Sim ").Append(_cachedDiagnostics.simulationDelayMs.ToString("0.0", CultureInfo.InvariantCulture))
-               .Append(" ms | Offset ").Append(_cachedDiagnostics.timelineOffsetMs.ToString("0.0", CultureInfo.InvariantCulture)).Append(" ms");
-            GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _hasDiagnosticsManager ? _labelStyle : _mutedStyle);
+            _sb.Append("Buffer/Off : buf <b>").Append(bufferMs.ToString("0", CultureInfo.InvariantCulture))
+               .Append(" ms</b> | Offset ").Append(offsetMs.ToString("0.0", CultureInfo.InvariantCulture))
+               .Append(" ms | 1-Way ~").Append((rttMs * 0.5f).ToString("0.0", CultureInfo.InvariantCulture)).Append(" ms");
+            GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
             y += DiagLineHeight;
 
             int totalStalls = up.StallCount + dn.StallCount;
@@ -769,25 +816,36 @@ namespace NetworkSimulator
             GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
             y += DiagLineHeight + 6f;
 
-            // --- Block 4: Per-Player Pings (One Separate Line Per Player) ---
-            GUI.Label(new Rect(0f, y, width, 18f), "PLAYER PINGS  (Per Remote Client)", _diagHeaderStyle);
+            // --- Block 4: Per-Player Pings (Native Mirror — No EOS.Test.Analytics Dependency) ---
+            GUI.Label(new Rect(0f, y, width, 18f), isHost ? "PLAYER PINGS  (Per Remote Client)" : "CONNECTION PING", _diagHeaderStyle);
             y += 18f;
 
-            IReadOnlyList<PlayerPingData> pings = _pingManager != null ? _pingManager.LatestPings : null;
-            if (pings == null || pings.Count == 0)
+            if (_remotePings.Count == 0)
             {
-                GUI.Label(new Rect(0f, y, width, DiagLineHeight), "Client RTT : Waiting for remote client to join...", _mutedStyle);
+                string emptyMsg = isHost
+                    ? "Client RTT : Waiting for remote client to join..."
+                    : "Client RTT : Offline (not connected)";
+                GUI.Label(new Rect(0f, y, width, DiagLineHeight), emptyMsg, _mutedStyle);
                 y += DiagLineHeight;
             }
             else
             {
-                for (int i = 0; i < pings.Count; i++)
+                for (int i = 0; i < _remotePings.Count; i++)
                 {
-                    PlayerPingData p = pings[i];
-                    string pColor = GetMsColorHex(p.pingMs, 60f, 120f);
+                    RemotePingEntry p = _remotePings[i];
+                    string pColor = GetMsColorHex(p.PingMs, 60f, 120f);
                     _sb.Clear();
-                    _sb.Append("• ").Append(p.playerName).Append(" (#").Append(p.connectionId).Append(") : <color=")
-                       .Append(pColor).Append("><b>").Append(p.pingMs).Append(" ms</b></color>");
+                    if (p.ConnectionId >= 0)
+                    {
+                        _sb.Append("• ").Append(p.DisplayName).Append(" (#").Append(p.ConnectionId).Append(") : <color=")
+                           .Append(pColor).Append("><b>").Append(p.PingMs).Append(" ms</b></color>");
+                    }
+                    else
+                    {
+                        _sb.Append("• ").Append(p.DisplayName).Append(" : <color=")
+                           .Append(pColor).Append("><b>").Append(p.PingMs).Append(" ms</b></color>")
+                           .Append("  (1-Way ~").Append((p.PingMs * 0.5f).ToString("0.0", CultureInfo.InvariantCulture)).Append(" ms)");
+                    }
                     GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
                     y += DiagLineHeight;
                 }
@@ -881,60 +939,98 @@ namespace NetworkSimulator
             _wireTelemetry.RecordPacketBytes(TrafficDirection.Uplink, data.Count, 0, Time.unscaledTimeAsDouble);
         }
 
-        // ==================== EOS.Test.Analytics Wiring ====================
-        private void EnsureAnalyticsSubscribed()
+        // ==================== Self-Contained Mirror & EOS Polling ====================
+        private void RefreshRemotePings()
         {
-            if (_diagnosticsManager == null)
-            {
-                _diagnosticsManager = NetworkDiagnosticsManager.Instance;
-            }
+            _remotePings.Clear();
+            _avgRemoteClientRttMs = 0f;
 
-            if (_diagnosticsManager != null)
+            if (NetworkServer.active)
             {
-                _hasDiagnosticsManager = true;
-                _diagnosticsManager.OnStatsUpdated -= HandleDiagnosticsUpdated;
-                _diagnosticsManager.OnStatsUpdated += HandleDiagnosticsUpdated;
-                _cachedDiagnostics = _diagnosticsManager.CurrentStats;
-                SetAnalyticsProbing(!_isCollapsed);
-            }
-            else
-            {
-                _hasDiagnosticsManager = false;
-            }
+                float rttSum = 0f;
+                EOSNetworkManager eosManager = EOSNetworkManager.Instance;
 
-            if (_pingManager == null)
+                foreach (NetworkConnectionToClient conn in NetworkServer.connections.Values)
+                {
+                    if (conn == null || conn is LocalConnectionToClient || conn.connectionId == 0)
+                    {
+                        continue;
+                    }
+
+                    float rttMs = Mathf.Max(0f, (float)(conn.rtt * 1000.0));
+                    rttSum += rttMs;
+                    int pingMs = Mathf.RoundToInt(rttMs);
+
+                    string displayName = eosManager != null
+                        ? eosManager.GetPlayerDisplayName(conn)
+                        : (conn.identity != null ? conn.identity.gameObject.name : "Player");
+
+                    InsertSortedPing(new RemotePingEntry(conn.connectionId, pingMs, displayName));
+                }
+
+                if (_remotePings.Count > 0)
+                {
+                    _avgRemoteClientRttMs = rttSum / _remotePings.Count;
+                }
+            }
+            else if (NetworkClient.isConnected)
             {
-                _pingManager = PingAnalyticsManager.Instance;
+                int pingMs = Mathf.Max(0, Mathf.RoundToInt((float)(NetworkTime.rtt * 1000.0)));
+                _remotePings.Add(new RemotePingEntry(-1, pingMs, "Local -> Host"));
             }
         }
 
-        private void UnsubscribeAnalytics()
+        private void InsertSortedPing(in RemotePingEntry entry)
         {
-            SetAnalyticsProbing(false);
-            if (_diagnosticsManager != null)
+            int insertIdx = _remotePings.Count;
+            for (int i = 0; i < _remotePings.Count; i++)
             {
-                _diagnosticsManager.OnStatsUpdated -= HandleDiagnosticsUpdated;
+                if (entry.ConnectionId < _remotePings[i].ConnectionId)
+                {
+                    insertIdx = i;
+                    break;
+                }
+            }
+
+            _remotePings.Insert(insertIdx, entry);
+        }
+
+        private void QueryEosRouteStatus()
+        {
+            try
+            {
+                P2PInterface p2p = EOSSDKManager.PlatformInterface?.GetP2PInterface();
+                if (p2p == null)
+                {
+                    return;
+                }
+
+                GetNATTypeOptions natOptions = new GetNATTypeOptions();
+                if (p2p.GetNATType(ref natOptions, out NATType nat) == Result.Success)
+                {
+                    _cachedNatType = FormatNatType(nat);
+                }
+
+                GetPacketQueueInfoOptions queueOptions = new GetPacketQueueInfoOptions();
+                if (p2p.GetPacketQueueInfo(ref queueOptions, out PacketQueueInfo queueInfo) == Result.Success)
+                {
+                    _eosIncomingQueued = queueInfo.IncomingPacketQueueCurrentPacketCount;
+                    _eosOutgoingQueued = queueInfo.OutgoingPacketQueueCurrentPacketCount;
+                }
+            }
+            catch (Exception)
+            {
+                _cachedNatType = "Unknown";
             }
         }
 
-        private void SetAnalyticsProbing(bool active)
+        private static string FormatNatType(NATType nat) => nat switch
         {
-            if (_probingEnabled == active)
-            {
-                return;
-            }
-
-            _probingEnabled = active;
-            if (_diagnosticsManager != null)
-            {
-                _diagnosticsManager.SetProbingActive(active);
-            }
-        }
-
-        private void HandleDiagnosticsUpdated(NetworkPerformanceStats stats)
-        {
-            _cachedDiagnostics = stats;
-        }
+            NATType.Open => "Open",
+            NATType.Moderate => "Moderate",
+            NATType.Strict => "Strict",
+            _ => "Unknown"
+        };
 
         // ==================== IMGUI Row Helpers (Matches PlayerDebugMenu) ====================
         private bool DrawFoldoutHeader(ref float y, float width, string title, bool isOpen)
