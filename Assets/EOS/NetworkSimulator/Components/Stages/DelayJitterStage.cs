@@ -27,15 +27,16 @@ namespace NetworkSimulator
             byte[] buffer,
             int count,
             double now,
-            in DirectionalProfile profile,
+            int baseDelayMs,
+            int jitterRangeMs,
             int activeLagSpikeMs,
             int extraPenaltyMs)
         {
-            double jitterMs = profile.PacketJitterMs > 0
-                ? (_random.NextDouble() * 2.0 - 1.0) * profile.PacketJitterMs
+            double jitterMs = jitterRangeMs > 0
+                ? (_random.NextDouble() * 2.0 - 1.0) * jitterRangeMs
                 : 0.0;
 
-            double totalDelayMs = profile.PacketDelayMs + jitterMs + activeLagSpikeMs + extraPenaltyMs;
+            double totalDelayMs = baseDelayMs + jitterMs + activeLagSpikeMs + extraPenaltyMs;
             if (totalDelayMs < 0.0)
             {
                 totalDelayMs = 0.0;

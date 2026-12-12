@@ -29,6 +29,23 @@ namespace NetworkSimulator
             _ => uplink
         };
 
+        internal void ConfigureRuntime(
+            string displayName,
+            string desc,
+            bool isAsymmetric,
+            in DirectionalProfile uplinkProfile,
+            in DirectionalProfile downlinkProfile)
+        {
+            presetName = displayName;
+            name = displayName;
+            description = desc;
+            asymmetric = isAsymmetric;
+            uplink = uplinkProfile;
+            downlink = downlinkProfile;
+            uplink.Clamp();
+            downlink.Clamp();
+        }
+
         private void OnValidate()
         {
             uplink.Clamp();

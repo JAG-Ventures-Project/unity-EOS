@@ -10,6 +10,7 @@ namespace NetworkSimulator
     {
         private const int ReliableRetransmitBasePenaltyMs = 80;
         private const int MaxPacketsPerFlush = 256;
+        private const float RttSettleDurationSec = 2.0f;
 
         private static readonly ProfilerMarker s_UplinkMarker = new ProfilerMarker("NetSim.ProcessUplink");
         private static readonly ProfilerMarker s_DownlinkMarker = new ProfilerMarker("NetSim.ProcessDownlink");
@@ -54,13 +55,31 @@ namespace NetworkSimulator
         private float _lagSpikeRemainingSec;
         private int _lagSpikeLatencyMs;
 
+        // Baseline natural RTT tracking so Target Total Ping = BaseRTT + AddedDelay without oscillation.
+        private float _estimatedBaseRttMs;
+        private bool _hasBaseRtt;
+        private float _rttSettleTimerSec;
+        private int _lastTotalAddedDelayMs;
+
         public LiveTelemetryCollector Telemetry { get; } = new LiveTelemetryCollector();
         public ScenarioRunner Scenarios { get; }
+
+        public float EstimatedBaseRttMs => _estimatedBaseRttMs;
+        public int AddedRttDelayMs => _simulationEnabled
+            ? GetInjectedDelayMs(TrafficDirection.Uplink) + GetInjectedDelayMs(TrafficDirection.Downlink)
+            : 0;
 
         public bool IsSimulationEnabled
         {
             get => _simulationEnabled;
-            set => _simulationEnabled = value;
+            set
+            {
+                if (_simulationEnabled != value)
+                {
+                    _simulationEnabled = value;
+                    _rttSettleTimerSec = RttSettleDurationSec;
+                }
+            }
         }
 
         public bool IsAsymmetric
@@ -68,10 +87,14 @@ namespace NetworkSimulator
             get => _asymmetric;
             set
             {
-                _asymmetric = value;
-                if (!_asymmetric)
+                if (_asymmetric != value)
                 {
-                    _downlinkProfile = _uplinkProfile;
+                    _asymmetric = value;
+                    if (!_asymmetric)
+                    {
+                        _downlinkProfile = _uplinkProfile;
+                    }
+                    _rttSettleTimerSec = RttSettleDurationSec;
                 }
             }
         }
@@ -96,6 +119,10 @@ namespace NetworkSimulator
 
             if (direction == TrafficDirection.Uplink)
             {
+                if (_uplinkProfile.PacketDelayMs != clamped.PacketDelayMs)
+                {
+                    _rttSettleTimerSec = RttSettleDurationSec;
+                }
                 _uplinkProfile = clamped;
                 if (!_asymmetric)
                 {
@@ -104,6 +131,10 @@ namespace NetworkSimulator
             }
             else
             {
+                if (_downlinkProfile.PacketDelayMs != clamped.PacketDelayMs)
+                {
+                    _rttSettleTimerSec = RttSettleDurationSec;
+                }
                 _asymmetric = true;
                 _downlinkProfile = clamped;
             }
@@ -116,6 +147,79 @@ namespace NetworkSimulator
             _downlinkProfile = preset.Downlink;
             _uplinkProfile.Clamp();
             _downlinkProfile.Clamp();
+            _rttSettleTimerSec = RttSettleDurationSec;
+        }
+
+        /// <summary>
+        /// Computes the exact delay to inject for a direction so total ping matches the preset target
+        /// (e.g. target 350 ms with 110 ms natural ping -> adds 240 ms total: 120 ms Uplink + 120 ms Downlink).
+        /// </summary>
+        public int GetInjectedDelayMs(TrafficDirection direction)
+        {
+            if (!_asymmetric)
+            {
+                int neededRttMs = _uplinkProfile.PacketDelayMs - (int)Math.Round(_estimatedBaseRttMs);
+                if (neededRttMs <= 0)
+                {
+                    return 0;
+                }
+
+                int uplinkHalf = neededRttMs / 2;
+                return direction == TrafficDirection.Uplink ? uplinkHalf : (neededRttMs - uplinkHalf);
+            }
+
+            int baseOneWayMs = (int)Math.Round(_estimatedBaseRttMs * 0.5f);
+            int targetOneWayMs = direction == TrafficDirection.Uplink
+                ? _uplinkProfile.PacketDelayMs
+                : _downlinkProfile.PacketDelayMs;
+            int neededOneWayMs = targetOneWayMs - baseOneWayMs;
+            return neededOneWayMs > 0 ? neededOneWayMs : 0;
+        }
+
+        private int GetInjectedJitterMs(in DirectionalProfile profile) =>
+            _asymmetric ? profile.PacketJitterMs : (profile.PacketJitterMs / 2);
+
+        public void UpdateMeasuredRtt(float measuredRttMs, float unscaledDt)
+        {
+            int currentAddedRtt = AddedRttDelayMs;
+            if (currentAddedRtt != _lastTotalAddedDelayMs)
+            {
+                _lastTotalAddedDelayMs = currentAddedRtt;
+                _rttSettleTimerSec = RttSettleDurationSec;
+            }
+
+            if (_rttSettleTimerSec > 0f)
+            {
+                _rttSettleTimerSec -= unscaledDt;
+            }
+
+            if (measuredRttMs <= 0.1f)
+            {
+                return;
+            }
+
+            if (currentAddedRtt == 0)
+            {
+                float alpha = 1f - (float)Math.Exp(-3.0 * unscaledDt);
+                _estimatedBaseRttMs = _hasBaseRtt
+                    ? _estimatedBaseRttMs + (measuredRttMs - _estimatedBaseRttMs) * alpha
+                    : measuredRttMs;
+                _hasBaseRtt = true;
+                return;
+            }
+
+            if (_rttSettleTimerSec > 0f || _lagSpikeRemainingSec > 0f)
+            {
+                return;
+            }
+
+            // Mirror's RTT has settled: gently track natural baseline drift without feedback oscillation.
+            float inferredBase = Math.Max(0f, measuredRttMs - currentAddedRtt);
+            float slowAlpha = 1f - (float)Math.Exp(-0.25 * unscaledDt);
+            _estimatedBaseRttMs = _hasBaseRtt
+                ? _estimatedBaseRttMs + (inferredBase - _estimatedBaseRttMs) * slowAlpha
+                : inferredBase;
+            _hasBaseRtt = true;
         }
 
         public void SimulateDisconnect()
@@ -227,14 +331,17 @@ namespace NetworkSimulator
                     return;
                 }
 
-                int penaltyMs = reliableRetransmit ? Math.Max(ReliableRetransmitBasePenaltyMs, profile.PacketDelayMs * 2) : 0;
+                int injectedDelayMs = GetInjectedDelayMs(TrafficDirection.Uplink);
+                int injectedJitterMs = GetInjectedJitterMs(in profile);
+                int penaltyMs = reliableRetransmit ? Math.Max(ReliableRetransmitBasePenaltyMs, injectedDelayMs * 2) : 0;
                 int appliedDelay = _uplinkPipeline.Delay.Enqueue(
                     ctx.ConnectionId,
                     ctx.ChannelId,
                     ctx.Buffer,
                     ctx.Count,
                     now,
-                    in profile,
+                    injectedDelayMs,
+                    injectedJitterMs,
                     ActiveLagSpikeMs,
                     penaltyMs);
 
@@ -319,14 +426,17 @@ namespace NetworkSimulator
                     return;
                 }
 
-                int penaltyMs = reliableRetransmit ? Math.Max(ReliableRetransmitBasePenaltyMs, profile.PacketDelayMs * 2) : 0;
+                int injectedDelayMs = GetInjectedDelayMs(TrafficDirection.Downlink);
+                int injectedJitterMs = GetInjectedJitterMs(in profile);
+                int penaltyMs = reliableRetransmit ? Math.Max(ReliableRetransmitBasePenaltyMs, injectedDelayMs * 2) : 0;
                 int appliedDelay = _downlinkPipeline.Delay.Enqueue(
                     ctx.ConnectionId,
                     ctx.ChannelId,
                     ctx.Buffer,
                     ctx.Count,
                     now,
-                    in profile,
+                    injectedDelayMs,
+                    injectedJitterMs,
                     ActiveLagSpikeMs,
                     penaltyMs);
 
@@ -395,6 +505,8 @@ namespace NetworkSimulator
                 _throttleReadyBuffer.Clear();
                 pipeline.Throttle.DrainReady(now, in profile, _throttleReadyBuffer, MaxPacketsPerFlush);
 
+                int injectedDelayMs = GetInjectedDelayMs(direction);
+                int injectedJitterMs = GetInjectedJitterMs(in profile);
                 for (int i = 0; i < _throttleReadyBuffer.Count; i++)
                 {
                     QueuedPacket p = _throttleReadyBuffer[i];
@@ -404,7 +516,8 @@ namespace NetworkSimulator
                         p.Buffer,
                         p.Count,
                         now,
-                        in profile,
+                        injectedDelayMs,
+                        injectedJitterMs,
                         ActiveLagSpikeMs,
                         0);
 

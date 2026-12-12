@@ -73,13 +73,15 @@ namespace NetworkSimulator
         private Vector2 _scrollPos;
         private string _statusToast;
         private double _statusToastUntil;
+        private string _newCustomPresetName = "Custom 1";
 
         // Per-field text buffers for numeric steppers (matches PlayerDebugMenu)
         private readonly Dictionary<string, string> _fieldBuffers = new Dictionary<string, string>(12);
         private readonly StringBuilder _sb = new StringBuilder(192);
 
-        // Decoupled live Mirror message & Transport wire telemetry (mirrors NetworkTransformGizmos)
+        // Decoupled live Mirror message, raw data payload, & Transport wire telemetry
         private readonly LiveTelemetryCollector _mirrorTelemetry = new LiveTelemetryCollector();
+        private readonly LiveTelemetryCollector _payloadTelemetry = new LiveTelemetryCollector();
         private readonly LiveTelemetryCollector _wireTelemetry = new LiveTelemetryCollector();
         private Transport _hookedTransport;
         private bool _wasNetActive;
@@ -204,6 +206,7 @@ namespace NetworkSimulator
 
             float dt = Time.unscaledDeltaTime;
             _mirrorTelemetry.Tick(dt);
+            _payloadTelemetry.Tick(dt);
             _wireTelemetry.Tick(dt);
 
             if (_isCollapsed)
@@ -353,8 +356,8 @@ namespace NetworkSimulator
         {
             float h = 0f;
 
-            // Live 3-line summary + Quick action row
-            h += 17f * 3f + 4f;
+            // Live 4-line summary + Quick action row
+            h += 17f * 4f + 4f;
             h += 22f + 6f;
 
             // Presets section
@@ -365,12 +368,13 @@ namespace NetworkSimulator
                 if (presetCount > 0)
                 {
                     int rows = (presetCount + 1) / 2;
-                    h += rows * (RowHeight + RowSpacing) + 4f;
+                    h += rows * (RowHeight + RowSpacing);
                 }
                 else
                 {
-                    h += 17f + 4f;
+                    h += 17f;
                 }
+                h += RowHeight + RowSpacing + 4f; // Custom preset name + Save / Del row
             }
 
             // Profile parameters section
@@ -382,14 +386,33 @@ namespace NetworkSimulator
                 {
                     h += RowHeight + RowSpacing; // Direction tabs
                 }
-                h += 7 * (RowHeight + RowSpacing) + 4f; // 6 numeric rows + Blackhole toggle
+                int geRows = api.GetActiveProfile(_editingDirection).GilbertElliottEnabled ? 5 : 1;
+                h += (7 + geRows) * (RowHeight + RowSpacing) + 4f; // 6 numeric rows + GE toggle (+ 4 GE rows) + Blackhole toggle
             }
 
             // Scenario section
             h += SectionHeaderHeight + RowSpacing;
             if (_showScenarioSection)
             {
-                h += (RowHeight + RowSpacing) + 4f;
+                h += (RowHeight + RowSpacing) + 4f; // Run/Stop + Clear row
+                NetworkScenarioConfigurationSO scen = api.ActiveScenarioConfig;
+                if (scen == null)
+                {
+                    h += DiagLineHeight + 4f;
+                }
+                else
+                {
+                    h += DiagLineHeight; // Mode line
+                    if (api.IsScenarioRunning)
+                    {
+                        h += DiagLineHeight * 2f; // Playing + Next lines
+                    }
+                    if (scen.PresetCount > 0)
+                    {
+                        h += DiagLineHeight * (scen.PresetCount + 1); // Header + preset list
+                    }
+                    h += 4f;
+                }
             }
 
             return h;
@@ -400,10 +423,10 @@ namespace NetworkSimulator
             float h = 0f;
             // Reset Stats button row
             h += RowHeight + 6f;
-            // Uplink block: header + 4 lines + spacing
-            h += 18f + DiagLineHeight * 4f + 6f;
-            // Downlink & EOS Wire block: header + 6 lines + spacing
-            h += 18f + DiagLineHeight * 6f + 6f;
+            // Uplink block: header + 5 lines (Final Size, Orig Data, Freq, Interval, BW) + spacing
+            h += 18f + DiagLineHeight * 5f + 6f;
+            // Downlink & EOS Wire block: header + 7 lines (Final Size, Orig Data, Freq, Interval, BW, Wire RX, EOS Wire) + spacing
+            h += 18f + DiagLineHeight * 7f + 6f;
             // Latency, Diagnostics & Integrity block: header + 3 lines + spacing
             h += 18f + DiagLineHeight * 3f + 6f;
             // Player Pings block: header + at least 1 row (or 1 per remote player)
@@ -441,9 +464,20 @@ namespace NetworkSimulator
             float upKBps = simUp.TotalPackets > 0 ? simUp.CurrentKBps : msgUp.CurrentKBps;
             float dnKBps = simDn.TotalPackets > 0 ? simDn.CurrentKBps : msgDn.CurrentKBps;
 
-            string activePresetName = api.ActivePresetIndex >= 0 && api.ActivePresetIndex < api.PresetCount
-                ? api.GetPresetName(api.ActivePresetIndex)
-                : "Custom";
+            string activePresetName;
+            if (api.IsScenarioRunning && api.ActiveScenarioConfig != null && api.ScenarioCurrentPresetIndex >= 0)
+            {
+                NetworkProfilePresetSO scenPreset = api.ActiveScenarioConfig.GetPreset(api.ScenarioCurrentPresetIndex);
+                activePresetName = scenPreset != null ? scenPreset.PresetName : "Scenario";
+            }
+            else if (api.ActivePresetIndex >= 0 && api.ActivePresetIndex < api.PresetCount)
+            {
+                activePresetName = api.GetPresetName(api.ActivePresetIndex);
+            }
+            else
+            {
+                activePresetName = "Custom";
+            }
 
             _sb.Clear();
             _sb.Append("Preset   : <b>").Append(activePresetName).Append("</b>");
@@ -454,13 +488,20 @@ namespace NetworkSimulator
             y += 17f;
 
             _sb.Clear();
-            _sb.Append("Uplink   : <b>").Append(simUp.EffectiveDelayMs).Append(" ms</b> | ")
+            _sb.Append("Ping Comp: Base <b>").Append(Mathf.RoundToInt(api.EstimatedBaseRttMs))
+               .Append(" ms</b> + Sim <b>+").Append(api.AddedRttDelayMs)
+               .Append(" ms</b> = <b>").Append(Mathf.RoundToInt(api.EstimatedBaseRttMs) + api.AddedRttDelayMs).Append(" ms</b>");
+            GUI.Label(new Rect(0f, y, width, 17f), _sb.ToString(), _labelStyle);
+            y += 17f;
+
+            _sb.Clear();
+            _sb.Append("Uplink   : <b>+").Append(simUp.EffectiveDelayMs).Append(" ms</b> | ")
                .Append(upKBps.ToString("0.00", CultureInfo.InvariantCulture)).Append(" KB/s | drop ").Append(simUp.DroppedPackets);
             GUI.Label(new Rect(0f, y, width, 17f), _sb.ToString(), _labelStyle);
             y += 17f;
 
             _sb.Clear();
-            _sb.Append("Downlink : <b>").Append(simDn.EffectiveDelayMs).Append(" ms</b> | ")
+            _sb.Append("Downlink : <b>+").Append(simDn.EffectiveDelayMs).Append(" ms</b> | ")
                .Append(dnKBps.ToString("0.00", CultureInfo.InvariantCulture)).Append(" KB/s | drop ").Append(simDn.DroppedPackets);
             GUI.Label(new Rect(0f, y, width, 17f), _sb.ToString(), _labelStyle);
             y += 17f + 4f;
@@ -529,18 +570,60 @@ namespace NetworkSimulator
                         int col = i % cols;
                         Rect r = new Rect(col * (pW + pGap), y + row * (RowHeight + RowSpacing), pW, RowHeight);
                         GUIStyle style = i == activeIdx ? _activeButtonStyle : _buttonStyle;
-                        if (GUI.Button(r, api.GetPresetName(i), style))
+                        string label = api.IsCustomPreset(i) ? "* " + api.GetPresetName(i) : api.GetPresetName(i);
+                        if (GUI.Button(r, label, style))
                         {
                             GUI.FocusControl(null);
                             _fieldBuffers.Clear();
                             api.SwapPreset(i);
+                            if (api.IsCustomPreset(i))
+                            {
+                                _newCustomPresetName = api.GetPresetName(i);
+                            }
                             ShowToast("Preset: " + api.GetPresetName(i));
                         }
                     }
 
                     int totalRows = (presetCount + cols - 1) / cols;
-                    y += totalRows * (RowHeight + RowSpacing) + 4f;
+                    y += totalRows * (RowHeight + RowSpacing);
                 }
+
+                // In-game Custom Preset Create / Overwrite / Delete row
+                const float saveBtnW = 54f;
+                const float delBtnW = 42f;
+                const float cGap = 3f;
+                float nameFieldW = width - saveBtnW - delBtnW - cGap * 2f;
+
+                GUI.SetNextControlName("NSM_CustomPresetName");
+                _newCustomPresetName = GUI.TextField(new Rect(0f, y, nameFieldW, RowHeight), _newCustomPresetName, 28, _textFieldStyle);
+
+                if (GUI.Button(new Rect(nameFieldW + cGap, y, saveBtnW, RowHeight), "Save", _onButtonStyle))
+                {
+                    GUI.FocusControl(null);
+                    int savedIdx = api.CreateCustomPreset(_newCustomPresetName);
+                    if (savedIdx >= 0)
+                    {
+                        string savedName = api.GetPresetName(savedIdx);
+                        _newCustomPresetName = savedName;
+                        ShowToast("Saved custom: " + savedName);
+                    }
+                }
+
+                bool canDelete = api.IsCustomPreset(api.ActivePresetIndex);
+                bool prevEnabled = GUI.enabled;
+                GUI.enabled = canDelete;
+                if (GUI.Button(new Rect(nameFieldW + cGap + saveBtnW + cGap, y, delBtnW, RowHeight), "Del", canDelete ? _dangerButtonStyle : _buttonStyle))
+                {
+                    GUI.FocusControl(null);
+                    string deletedName = api.GetPresetName(api.ActivePresetIndex);
+                    if (api.DeleteCustomPreset(api.ActivePresetIndex))
+                    {
+                        ShowToast("Deleted: " + deletedName);
+                    }
+                }
+                GUI.enabled = prevEnabled;
+
+                y += RowHeight + RowSpacing + 4f;
             }
 
             // --- Profile Parameters Foldout ---
@@ -593,6 +676,16 @@ namespace NetworkSimulator
                 changed |= DrawIntRow(ref y, width, dirKey + "Jitter", "Jitter (ms)", ref profile.PacketJitterMs, 0, 1000, 5);
                 changed |= DrawFloatRow(ref y, width, dirKey + "LossPct", "Loss (%)", ref profile.PacketLossPercent, 0f, 100f, 1f);
                 changed |= DrawIntRow(ref y, width, dirKey + "LossInt", "Loss N-th", ref profile.PacketLossInterval, 0, 100, 1);
+
+                changed |= DrawToggleRow(ref y, width, "Gilbert-Elliott", ref profile.GilbertElliottEnabled, dangerWhenOn: false);
+                if (profile.GilbertElliottEnabled)
+                {
+                    changed |= DrawFloatRow(ref y, width, dirKey + "GeP", "GE p (G->B)", ref profile.GoodToBadProb, 0f, 1f, 0.005f);
+                    changed |= DrawFloatRow(ref y, width, dirKey + "GeR", "GE r (B->G)", ref profile.BadToGoodProb, 0f, 1f, 0.05f);
+                    changed |= DrawFloatRow(ref y, width, dirKey + "GeGood", "GE Good Loss", ref profile.GoodStateLoss, 0f, 1f, 0.005f);
+                    changed |= DrawFloatRow(ref y, width, dirKey + "GeBad", "GE Bad Loss", ref profile.BadStateLoss, 0f, 1f, 0.05f);
+                }
+
                 changed |= DrawIntRow(ref y, width, dirKey + "Infl", "Inflation (B)", ref profile.PacketInflationBytes, 0, 4096, 64);
                 changed |= DrawIntRow(ref y, width, dirKey + "Cap", "Bitrate (kbps)", ref profile.BitrateCapKbps, 0, 50000, 128);
                 changed |= DrawToggleRow(ref y, width, "Blackhole", ref profile.BlackholeEnabled, dangerWhenOn: true);
@@ -643,6 +736,93 @@ namespace NetworkSimulator
                 }
 
                 y += RowHeight + RowSpacing + 4f;
+
+                NetworkScenarioConfigurationSO scen = api.ActiveScenarioConfig;
+                if (scen == null)
+                {
+                    GUI.Label(new Rect(4f, y, width - 4f, DiagLineHeight), "No NetworkScenarioConfiguration assigned.", _mutedStyle);
+                    y += DiagLineHeight + 4f;
+                }
+                else
+                {
+                    _sb.Clear();
+                    _sb.Append("Mode    : <b>").Append(FormatScenarioType(scen.ScenarioType)).Append("</b>");
+                    if (running) _sb.Append("  <color=#5CE67A>[RUNNING]</color>");
+                    GUI.Label(new Rect(4f, y, width - 4f, DiagLineHeight), _sb.ToString(), _fieldLabelStyle);
+                    y += DiagLineHeight;
+
+                    int curIdx = api.ScenarioCurrentPresetIndex;
+                    int nextIdx = api.ScenarioNextPresetIndex;
+
+                    if (running)
+                    {
+                        NetworkProfilePresetSO curPreset = curIdx >= 0 ? scen.GetPreset(curIdx) : null;
+                        NetworkProfilePresetSO nextPreset = nextIdx >= 0 ? scen.GetPreset(nextIdx) : null;
+
+                        _sb.Clear();
+                        _sb.Append("Playing : ");
+                        if (curPreset != null)
+                        {
+                            _sb.Append("<color=#5CE67A><b>").Append(curPreset.PresetName).Append("</b></color>");
+                        }
+                        else
+                        {
+                            _sb.Append("<b>").Append(FormatScenarioType(scen.ScenarioType)).Append("</b>");
+                        }
+                        GUI.Label(new Rect(4f, y, width - 4f, DiagLineHeight), _sb.ToString(), _fieldLabelStyle);
+                        y += DiagLineHeight;
+
+                        _sb.Clear();
+                        _sb.Append("Next    : ");
+                        if (nextPreset != null)
+                        {
+                            _sb.Append("<color=#73D9FF><b>").Append(nextPreset.PresetName).Append("</b></color>")
+                               .Append("  (").Append(api.ScenarioTimeToNextStepSec.ToString("0.0", CultureInfo.InvariantCulture)).Append("s)");
+                        }
+                        else
+                        {
+                            _sb.Append("in ").Append(api.ScenarioTimeToNextStepSec.ToString("0.0", CultureInfo.InvariantCulture)).Append('s');
+                        }
+                        GUI.Label(new Rect(4f, y, width - 4f, DiagLineHeight), _sb.ToString(), _fieldLabelStyle);
+                        y += DiagLineHeight;
+                    }
+
+                    int scenPresetCount = scen.PresetCount;
+                    if (scenPresetCount > 0)
+                    {
+                        _sb.Clear();
+                        _sb.Append("Queue (").Append(scenPresetCount).Append(" presets):");
+                        GUI.Label(new Rect(4f, y, width - 4f, DiagLineHeight), _sb.ToString(), _mutedStyle);
+                        y += DiagLineHeight;
+
+                        for (int i = 0; i < scenPresetCount; i++)
+                        {
+                            NetworkProfilePresetSO item = scen.GetPreset(i);
+                            string itemName = item != null ? item.PresetName : "(Missing)";
+                            bool isCurrent = running && i == curIdx;
+                            bool isNext = running && i == nextIdx && i != curIdx;
+
+                            _sb.Clear();
+                            if (isCurrent)
+                            {
+                                _sb.Append("<color=#5CE67A>▶ ").Append(i + 1).Append(". <b>").Append(itemName).Append("</b> [PLAYING]</color>");
+                            }
+                            else if (isNext)
+                            {
+                                _sb.Append("<color=#73D9FF>→ ").Append(i + 1).Append(". ").Append(itemName).Append(" [NEXT]</color>");
+                            }
+                            else
+                            {
+                                _sb.Append("  ").Append(i + 1).Append(". ").Append(itemName);
+                            }
+
+                            GUI.Label(new Rect(4f, y, width - 4f, DiagLineHeight), _sb.ToString(), isCurrent || isNext ? _fieldLabelStyle : _mutedStyle);
+                            y += DiagLineHeight;
+                        }
+                    }
+
+                    y += 4f;
+                }
             }
         }
 
@@ -652,6 +832,7 @@ namespace NetworkSimulator
             if (GUI.Button(new Rect(0f, y, width, RowHeight), "Reset Diagnostics Stats", _buttonStyle))
             {
                 _mirrorTelemetry.Reset();
+                _payloadTelemetry.Reset();
                 _wireTelemetry.Reset();
                 ShowToast("Diagnostics stats reset");
             }
@@ -661,6 +842,8 @@ namespace NetworkSimulator
             DirectionTelemetryReport simDn = api.GetTelemetry(TrafficDirection.Downlink);
             DirectionTelemetryReport msgUp = _mirrorTelemetry.GetReport(TrafficDirection.Uplink);
             DirectionTelemetryReport msgDn = _mirrorTelemetry.GetReport(TrafficDirection.Downlink);
+            DirectionTelemetryReport payUp = _payloadTelemetry.GetReport(TrafficDirection.Uplink);
+            DirectionTelemetryReport payDn = _payloadTelemetry.GetReport(TrafficDirection.Downlink);
             DirectionTelemetryReport wireRx = _wireTelemetry.GetReport(TrafficDirection.Downlink);
 
             // Prefer simulator pipeline packet stats when wire packets are flowing through it;
@@ -674,17 +857,22 @@ namespace NetworkSimulator
             y += 18f;
 
             _sb.Clear();
-            _sb.Append(usingSimUp ? "Size (Wire): <b>" : "Size (Msg) : <b>").Append(up.LastSizeBytes).Append(" B</b>  avg ")
+            _sb.Append("Final Size : <b>").Append(up.LastSizeBytes).Append(" B</b>  avg ")
                .Append(up.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append(" | ")
                .Append(up.MinSizeBytes).Append('-').Append(up.MaxSizeBytes).Append(" B");
             if (simUp.InflatedBytesPerSec > 0)
             {
                 _sb.Append(" (infl +").Append(simUp.InflatedBytesPerSec).Append(" B/s)");
             }
-            else if (usingSimUp && msgUp.TotalPackets > 0)
-            {
-                _sb.Append(" (msg ").Append(msgUp.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append("B)");
-            }
+            GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
+            y += DiagLineHeight;
+
+            float upOverheadAvg = Mathf.Max(0f, up.AvgSizeBytes - payUp.AvgSizeBytes);
+            _sb.Clear();
+            _sb.Append("Orig Data  : <b>").Append(payUp.LastSizeBytes).Append(" B</b>  avg ")
+               .Append(payUp.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append(" | ")
+               .Append(payUp.MinSizeBytes).Append('-').Append(payUp.MaxSizeBytes)
+               .Append(" B  <color=#99A6B5>(hdr +").Append(upOverheadAvg.ToString("0.0", CultureInfo.InvariantCulture)).Append(" B)</color>");
             GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
             y += DiagLineHeight;
 
@@ -718,13 +906,18 @@ namespace NetworkSimulator
             y += 18f;
 
             _sb.Clear();
-            _sb.Append(usingSimDn ? "Size (Wire): <b>" : "Size (Msg) : <b>").Append(dn.LastSizeBytes).Append(" B</b>  avg ")
+            _sb.Append("Final Size : <b>").Append(dn.LastSizeBytes).Append(" B</b>  avg ")
                .Append(dn.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append(" | ")
                .Append(dn.MinSizeBytes).Append('-').Append(dn.MaxSizeBytes).Append(" B");
-            if (usingSimDn && msgDn.TotalPackets > 0)
-            {
-                _sb.Append(" (msg ").Append(msgDn.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append("B)");
-            }
+            GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
+            y += DiagLineHeight;
+
+            float dnOverheadAvg = Mathf.Max(0f, dn.AvgSizeBytes - payDn.AvgSizeBytes);
+            _sb.Clear();
+            _sb.Append("Orig Data  : <b>").Append(payDn.LastSizeBytes).Append(" B</b>  avg ")
+               .Append(payDn.AvgSizeBytes.ToString("0.0", CultureInfo.InvariantCulture)).Append(" | ")
+               .Append(payDn.MinSizeBytes).Append('-').Append(payDn.MaxSizeBytes)
+               .Append(" B  <color=#99A6B5>(hdr +").Append(dnOverheadAvg.ToString("0.0", CultureInfo.InvariantCulture)).Append(" B)</color>");
             GUI.Label(new Rect(0f, y, width, DiagLineHeight), _sb.ToString(), _labelStyle);
             y += DiagLineHeight;
 
@@ -905,15 +1098,33 @@ namespace NetworkSimulator
 
         private void OnMirrorMessageOut(NetworkDiagnostics.MessageInfo info)
         {
+            double now = Time.unscaledTimeAsDouble;
             int wireBytes = info.bytes * (info.count > 0 ? info.count : 1);
-            _mirrorTelemetry.RecordPacketBytes(TrafficDirection.Uplink, wireBytes, 0, Time.unscaledTimeAsDouble);
+            _mirrorTelemetry.RecordPacketBytes(TrafficDirection.Uplink, wireBytes, 0, now);
+
+            int rawPayloadBytes = ExtractRawPayloadBytes(in info, includesMsgId: true);
+            _payloadTelemetry.RecordPacketBytes(TrafficDirection.Uplink, rawPayloadBytes, 0, now);
         }
 
         private void OnMirrorMessageIn(NetworkDiagnostics.MessageInfo info)
         {
+            double now = Time.unscaledTimeAsDouble;
             int fullBytes = info.bytes + NetworkMessages.IdSize;
-            _mirrorTelemetry.RecordPacketBytes(TrafficDirection.Downlink, fullBytes, 0, Time.unscaledTimeAsDouble);
+            _mirrorTelemetry.RecordPacketBytes(TrafficDirection.Downlink, fullBytes, 0, now);
+
+            int rawPayloadBytes = ExtractRawPayloadBytes(in info, includesMsgId: false);
+            _payloadTelemetry.RecordPacketBytes(TrafficDirection.Downlink, rawPayloadBytes, 0, now);
         }
+
+        private static int ExtractRawPayloadBytes(in NetworkDiagnostics.MessageInfo info, bool includesMsgId) =>
+            info.message switch
+            {
+                RpcMessage rpc => rpc.payload.Count,
+                CommandMessage cmd => cmd.payload.Count,
+                EntityStateMessage state => state.payload.Count,
+                SpawnMessage spawn => spawn.payload.Count,
+                _ => includesMsgId ? Math.Max(0, info.bytes - NetworkMessages.IdSize) : info.bytes
+            };
 
         private void OnTransportClientDataReceived(ArraySegment<byte> data, int channelId)
         {
@@ -1032,6 +1243,16 @@ namespace NetworkSimulator
             _ => "Unknown"
         };
 
+        private static string FormatScenarioType(NetworkScenarioType type) => type switch
+        {
+            NetworkScenarioType.ConnectionsCycle => "Connections Cycle",
+            NetworkScenarioType.RandomConnectionsSwap => "Random Swap",
+            NetworkScenarioType.UnstableConnection => "Unstable Connection",
+            NetworkScenarioType.CurveDriven => "Curve-Driven",
+            NetworkScenarioType.AutomatedLagSpike => "Automated Lag Spike",
+            _ => "None"
+        };
+
         // ==================== IMGUI Row Helpers (Matches PlayerDebugMenu) ====================
         private bool DrawFoldoutHeader(ref float y, float width, string title, bool isOpen)
         {
@@ -1090,14 +1311,14 @@ namespace NetworkSimulator
                 (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter))
             {
                 GUI.FocusControl(null);
-                _fieldBuffers[fieldKey] = value.ToString("0.##", CultureInfo.InvariantCulture);
+                _fieldBuffers[fieldKey] = value.ToString("0.###", CultureInfo.InvariantCulture);
                 Event.current.Use();
                 isFocused = false;
             }
 
             if (!isFocused || !_fieldBuffers.TryGetValue(fieldKey, out string text))
             {
-                text = value.ToString("0.##", CultureInfo.InvariantCulture);
+                text = value.ToString("0.###", CultureInfo.InvariantCulture);
                 _fieldBuffers[fieldKey] = text;
             }
 
@@ -1126,7 +1347,7 @@ namespace NetworkSimulator
             {
                 GUI.FocusControl(null);
                 value = Mathf.Clamp(value - step, min, max);
-                _fieldBuffers[fieldKey] = value.ToString("0.##", CultureInfo.InvariantCulture);
+                _fieldBuffers[fieldKey] = value.ToString("0.###", CultureInfo.InvariantCulture);
                 changed = true;
             }
 
@@ -1134,7 +1355,7 @@ namespace NetworkSimulator
             {
                 GUI.FocusControl(null);
                 value = Mathf.Clamp(value + step, min, max);
-                _fieldBuffers[fieldKey] = value.ToString("0.##", CultureInfo.InvariantCulture);
+                _fieldBuffers[fieldKey] = value.ToString("0.###", CultureInfo.InvariantCulture);
                 changed = true;
             }
 

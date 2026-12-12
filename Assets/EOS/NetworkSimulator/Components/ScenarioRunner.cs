@@ -15,9 +15,15 @@ namespace NetworkSimulator
         private float _elapsed;
         private float _nextStepTime;
         private int _cycleIndex;
+        private int _currentPresetIndex = -1;
+        private int _nextPresetIndex = -1;
         private bool _unstableDegraded;
 
         public bool IsRunning => _isRunning;
+        public NetworkScenarioConfigurationSO ActiveConfig => _config;
+        public int CurrentPresetIndex => _isRunning ? _currentPresetIndex : -1;
+        public int NextPresetIndex => _isRunning ? _nextPresetIndex : -1;
+        public float TimeUntilNextStepSec => _isRunning ? Mathf.Max(0f, _nextStepTime - _elapsed) : 0f;
 
         public ScenarioRunner(NetworkSimulationController controller)
         {
@@ -49,6 +55,8 @@ namespace NetworkSimulator
             _elapsed = 0f;
             _nextStepTime = 0f;
             _cycleIndex = 0;
+            _currentPresetIndex = -1;
+            _nextPresetIndex = requiresPresets ? 0 : -1;
             _unstableDegraded = false;
         }
 
@@ -57,6 +65,8 @@ namespace NetworkSimulator
             _isRunning = false;
             _elapsed = 0f;
             _nextStepTime = 0f;
+            _currentPresetIndex = -1;
+            _nextPresetIndex = -1;
         }
 
         public void Tick(float unscaledDt)
@@ -98,8 +108,10 @@ namespace NetworkSimulator
                 return;
             }
 
-            _controller.ApplyPreset(_config.GetPreset(_cycleIndex));
+            _currentPresetIndex = _cycleIndex;
+            _controller.ApplyPreset(_config.GetPreset(_currentPresetIndex));
             _cycleIndex = (_cycleIndex + 1) % _presetCount;
+            _nextPresetIndex = _cycleIndex;
             _nextStepTime = _elapsed + (_config.ChangeIntervalMs * 0.001f);
         }
 
@@ -110,8 +122,9 @@ namespace NetworkSimulator
                 return;
             }
 
-            int nextIndex = _random.Next(0, _presetCount);
-            _controller.ApplyPreset(_config.GetPreset(nextIndex));
+            _currentPresetIndex = _nextPresetIndex >= 0 ? _nextPresetIndex : _random.Next(0, _presetCount);
+            _controller.ApplyPreset(_config.GetPreset(_currentPresetIndex));
+            _nextPresetIndex = _random.Next(0, _presetCount);
             _nextStepTime = _elapsed + (_config.ChangeIntervalMs * 0.001f);
         }
 
@@ -122,10 +135,12 @@ namespace NetworkSimulator
                 return;
             }
 
-            int index = (!_unstableDegraded || _presetCount == 1) ? 0 : _random.Next(1, _presetCount);
-            _controller.ApplyPreset(_config.GetPreset(index));
+            _currentPresetIndex = _nextPresetIndex >= 0 ? _nextPresetIndex : 0;
+            _controller.ApplyPreset(_config.GetPreset(_currentPresetIndex));
 
             _unstableDegraded = !_unstableDegraded;
+            _nextPresetIndex = (!_unstableDegraded || _presetCount == 1) ? 0 : _random.Next(1, _presetCount);
+
             float baseSec = _config.ChangeIntervalMs * 0.001f;
             float jitterSec = _config.UnstableIntervalJitterMs > 0
                 ? (float)((_random.NextDouble() * 2.0 - 1.0) * (_config.UnstableIntervalJitterMs * 0.001))
