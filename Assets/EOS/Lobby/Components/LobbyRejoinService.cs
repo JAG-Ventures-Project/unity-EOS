@@ -55,7 +55,7 @@ namespace EOS.Lobby
             string joinCode,
             Action onFallbackComplete = null)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] BeginAutoRejoin | lobbyId={lobbyId}, host={hostAddress}, joinCode={joinCode}, AllowAutoRejoin={_state.AllowAutoRejoin}, IsLobbyOwner={_state.IsLobbyOwner}, alreadyRejoining={_state.IsAutoRejoining}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] BeginAutoRejoin | lobbyId={lobbyId}, host={hostAddress}, joinCode={joinCode}, AllowAutoRejoin={_state.AllowAutoRejoin}, IsLobbyOwner={_state.IsLobbyOwner}, alreadyRejoining={_state.IsAutoRejoining}");
             if (!_state.AllowAutoRejoin || _state.IsLobbyOwner || string.IsNullOrEmpty(lobbyId))
             {
                 onFallbackComplete?.Invoke();
@@ -81,7 +81,7 @@ namespace EOS.Lobby
 
         public void HandleUnexpectedNetworkDisconnect()
         {
-            Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] HandleUnexpectedNetworkDisconnect | IsOwner={_state.IsLobbyOwner}, IsAutoRejoining={_state.IsAutoRejoining}, failures={_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures}, IsInLobby={_state.IsInLobby}, HasGameStarted={_state.HasGameStarted}, AllowAutoRejoin={_state.AllowAutoRejoin}");
+            global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] HandleUnexpectedNetworkDisconnect | IsOwner={_state.IsLobbyOwner}, IsAutoRejoining={_state.IsAutoRejoining}, failures={_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures}, IsInLobby={_state.IsInLobby}, HasGameStarted={_state.HasGameStarted}, AllowAutoRejoin={_state.AllowAutoRejoin}");
 
             if (_state.IsLobbyOwner) return;
 
@@ -90,12 +90,12 @@ namespace EOS.Lobby
                 _consecutiveMirrorFailures++;
                 if (_consecutiveMirrorFailures >= MaxConsecutiveMirrorFailures)
                 {
-                    Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Mirror failures reached {_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures} -> FinishAutoRejoin (give up & leave lobby)");
+                    global::EOS.Core.EOSSDKManager.LogConnectionError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Mirror failures reached {_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures} -> FinishAutoRejoin (give up & leave lobby)");
                     FinishAutoRejoin(clearPreferences: true, leaveLobbyIfConnected: true, "Unable to reconnect to the match host.");
                     return;
                 }
 
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Mirror connection attempt {_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures} failed. Retrying in {ProbeIntervalSeconds:F1}s...");
+                global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Mirror connection attempt {_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures} failed. Retrying in {ProbeIntervalSeconds:F1}s...");
                 _nextProbeTime = Time.unscaledTime + ProbeIntervalSeconds;
                 OnAutoRejoinStateChanged?.Invoke(true, $"Connection failed. Retrying ({_consecutiveMirrorFailures}/{MaxConsecutiveMirrorFailures})...");
                 return;
@@ -103,13 +103,13 @@ namespace EOS.Lobby
 
             if (!_state.IsInLobby || !_state.HasGameStarted)
             {
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Ignored disconnect (IsInLobby={_state.IsInLobby}, HasGameStarted={_state.HasGameStarted})");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Ignored disconnect (IsInLobby={_state.IsInLobby}, HasGameStarted={_state.HasGameStarted})");
                 return;
             }
 
             if (!_state.AllowAutoRejoin)
             {
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] AllowAutoRejoin=false -> LeaveLobby()");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] AllowAutoRejoin=false -> LeaveLobby()");
                 _sessions.LeaveLobby();
                 return;
             }
@@ -207,14 +207,14 @@ namespace EOS.Lobby
 
             _state.LocalProductUserId = ConnectManager.Instance.LocalProductUserId;
             _isProbing = true;
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Tick probing EOS lobby {_state.PendingRejoinLobbyId}...");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Tick probing EOS lobby {_state.PendingRejoinLobbyId}...");
             _sessions.FindLobbyById(_state.PendingRejoinLobbyId, HandleLobbyProbeResult);
         }
 
         private void HandleLobbyProbeResult(Result result, LobbyDetails detailsHandle)
         {
             _isProbing = false;
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] HandleLobbyProbeResult | Result={result}, hasDetails={detailsHandle != null}, IsAutoRejoining={_state.IsAutoRejoining}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] HandleLobbyProbeResult | Result={result}, hasDetails={detailsHandle != null}, IsAutoRejoining={_state.IsAutoRejoining}");
 
             if (!_state.IsAutoRejoining)
             {
@@ -267,7 +267,7 @@ namespace EOS.Lobby
             bool alreadyInTargetLobby = _state.IsInLobby &&
                 string.Equals(_state.CurrentLobbyId, _state.PendingRejoinLobbyId, StringComparison.Ordinal);
             bool isStillMember = alreadyInTargetLobby || LobbySessionState.IsUserMemberOfLobby(detailsHandle, localPuid);
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Probe lobby state | matchStarted={matchStarted}, allowJIP={allowsJoinInProgress}, host={hostAddress}, alreadyInTargetLobby={alreadyInTargetLobby}, isStillMember={isStillMember}, _state.IsInLobby={_state.IsInLobby}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] Probe lobby state | matchStarted={matchStarted}, allowJIP={allowsJoinInProgress}, host={hostAddress}, alreadyInTargetLobby={alreadyInTargetLobby}, isStillMember={isStillMember}, _state.IsInLobby={_state.IsInLobby}");
 
             if (!matchStarted)
             {
@@ -327,7 +327,7 @@ namespace EOS.Lobby
         private void HandleRejoinLobbyResult(bool success, string hostAddressOrError)
         {
             _isProbing = false;
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] HandleRejoinLobbyResult | success={success}, hostOrError='{hostAddressOrError}', IsAutoRejoining={_state.IsAutoRejoining}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] HandleRejoinLobbyResult | success={success}, hostOrError='{hostAddressOrError}', IsAutoRejoining={_state.IsAutoRejoining}");
 
             if (!_state.IsAutoRejoining)
             {
@@ -388,7 +388,7 @@ namespace EOS.Lobby
 
         private void ConnectMirrorClient(string hostAddress)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] ConnectMirrorClient | host='{hostAddress}', IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] ConnectMirrorClient | host='{hostAddress}', IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
 
             if (string.IsNullOrEmpty(hostAddress))
             {
@@ -403,13 +403,13 @@ namespace EOS.Lobby
             }
             else
             {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] ConnectMirrorClient skipped because already connected.");
+                global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] ConnectMirrorClient skipped because already connected.");
             }
         }
 
         private void FinishAutoRejoin(bool clearPreferences, bool leaveLobbyIfConnected, string message)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] FinishAutoRejoin | clearPrefs={clearPreferences}, leaveLobby={leaveLobbyIfConnected}, msg='{message}', IsInLobby={_state.IsInLobby}, HasGameStarted={_state.HasGameStarted}, IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyRejoinService] FinishAutoRejoin | clearPrefs={clearPreferences}, leaveLobby={leaveLobbyIfConnected}, msg='{message}', IsInLobby={_state.IsInLobby}, HasGameStarted={_state.HasGameStarted}, IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
             SetTickSubscribed(false);
             _isProbing = false;
             _consecutiveMirrorFailures = 0;

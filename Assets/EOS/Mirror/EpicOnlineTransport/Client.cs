@@ -56,7 +56,7 @@ namespace EpicTransport
             c.OnDisconnected += () => transport.OnClientDisconnected.Invoke();
             c.OnReceivedData += (data, channel) => transport.OnClientDataReceived.Invoke(new ArraySegment<byte>(data), channel);
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] CreateClient | Host={host}, Socket={c.socketId.SocketName}, Timeout={c.ConnectionTimeout.TotalSeconds:F0}s, LocalPUID={EOSSDKComponent.LocalUserProductIdString}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] CreateClient | Host={host}, Socket={c.socketId.SocketName}, Timeout={c.ConnectionTimeout.TotalSeconds:F0}s, LocalPUID={EOSSDKComponent.LocalUserProductIdString}");
             return c;
         }
 
@@ -82,7 +82,7 @@ namespace EpicTransport
                 isUsingRelayFallback = phase1Relay == RelayControl.ForceRelays;
                 transport.ApplyRelayControl(phase1Relay);
 
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect Phase 1 | Host={host}, Relay={phase1Relay}, Timeout={ConnectionTimeout.TotalSeconds:F0}s, Socket={socketId.SocketName}");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect Phase 1 | Host={host}, Relay={phase1Relay}, Timeout={ConnectionTimeout.TotalSeconds:F0}s, Socket={socketId.SocketName}");
                 bool connectedPhase1 = await RunHandshakePhaseAsync(ConnectionTimeout, allowWedgedPeerFastAbort: true, cancelToken.Token);
 
                 if (!connectedPhase1 && !isDisposed && !cancelToken.IsCancellationRequested && !Connected)
@@ -91,7 +91,7 @@ namespace EpicTransport
                     bool hadEstablishedWithoutAccept = peerEstablishedAtTime >= 0f;
                     isInPhase2 = true;
 
-                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Phase 1 did not receive ACCEPT_CONNECT after {elapsedPhase1:F1}s (peerEstablishedWithoutAccept={hadEstablishedWithoutAccept}). Resetting PeerConnection (SocketId=ALL) and retrying on fresh socket...");
+                    global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Phase 1 did not receive ACCEPT_CONNECT after {elapsedPhase1:F1}s (peerEstablishedWithoutAccept={hadEstablishedWithoutAccept}). Resetting PeerConnection (SocketId=ALL) and retrying on fresh socket...");
 
                     // Force EOS to tear down any wedged shared WebRTC PeerConnection (e.g., from EOSFriendSignal) and rebuild fresh.
                     ResetPeerConnection(hostProductId, socketId);
@@ -111,7 +111,7 @@ namespace EpicTransport
                         }
 
                         TimeSpan phase2Timeout = TimeSpan.FromSeconds(Math.Max(MinPhase2TimeoutSeconds, transport.timeout));
-                        Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect Phase 2 | Host={host}, ForceRelays={isUsingRelayFallback}, Timeout={phase2Timeout.TotalSeconds:F0}s, FreshSocket={socketId.SocketName}");
+                        global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect Phase 2 | Host={host}, ForceRelays={isUsingRelayFallback}, Timeout={phase2Timeout.TotalSeconds:F0}s, FreshSocket={socketId.SocketName}");
                         await RunHandshakePhaseAsync(phase2Timeout, allowWedgedPeerFastAbort: false, cancelToken.Token);
                     }
                 }
@@ -129,13 +129,13 @@ namespace EpicTransport
                 else if (Connected)
                             {
                                 float totalElapsed = Time.unscaledTime - startTime;
-                                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() succeeded in {totalElapsed:F2}s (Phase2={isInPhase2}, ForceRelays={isUsingRelayFallback}, Socket={socketId.SocketName})");
+                                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() succeeded in {totalElapsed:F2}s (Phase2={isInPhase2}, ForceRelays={isUsingRelayFallback}, Socket={socketId.SocketName})");
                             }
             }
             catch (OperationCanceledException)
             {
                 float elapsed = Time.unscaledTime - startTime;
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() cancelled after {elapsed:F2}s");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Connect() cancelled after {elapsed:F2}s");
             }
             catch (FormatException)
             {
@@ -175,7 +175,7 @@ namespace EpicTransport
                 // yet zero ACCEPT_CONNECT arrived for 4s, the underlying WebRTC tunnel is wedged — abort Phase 1 early to reset it!
                 if (allowWedgedPeerFastAbort && peerEstablishedAtTime >= 0f && (now - peerEstablishedAtTime) >= EstablishedWithoutAcceptTimeoutSeconds)
                 {
-                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Wedged PeerConnection detected: EOS established socket {socketId.SocketName} {(now - peerEstablishedAtTime):F1}s ago, but no ACCEPT_CONNECT received.");
+                    global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Wedged PeerConnection detected: EOS established socket {socketId.SocketName} {(now - peerEstablishedAtTime):F1}s ago, but no ACCEPT_CONNECT received.");
                     return false;
                 }
 
@@ -222,7 +222,7 @@ namespace EpicTransport
             silentSeconds += Mathf.Min(Mathf.Max(0f, deltaTime), 0.5f);
             if (silentSeconds >= transport.clientInactivityTimeout)
             {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] No packets received from host {hostAddress} for {silentSeconds:F1}s. Resetting stalled P2P session and disconnecting.");
+                global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] No packets received from host {hostAddress} for {silentSeconds:F1}s. Resetting stalled P2P session and disconnecting.");
                 Connected = false;
                 Error = true;
                 ResetPeerConnection(hostProductId, socketId);
@@ -234,7 +234,7 @@ namespace EpicTransport
         {
             if (isDisposed) return;
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Disconnect() | Host={hostAddress}, Socket={socketId.SocketName}, Connected={Connected}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Disconnect() | Host={hostAddress}, Socket={socketId.SocketName}, Connected={Connected}");
 
             isDisposed = true;
             bool wasConnected = Connected;
@@ -319,7 +319,7 @@ namespace EpicTransport
                         SocketId = result.SocketId
                     };
                     Result res = p2p.AcceptConnection(ref acceptOptions);
-                    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] AcceptConnection from host {result.RemoteUserId} (Socket={result.SocketId.Value.SocketName}) -> {res}");
+                    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] AcceptConnection from host {result.RemoteUserId} (Socket={result.SocketId.Value.SocketName}) -> {res}");
                 }
                 else
                 {
@@ -354,12 +354,12 @@ namespace EpicTransport
                         return;
                     }
                     Connected = true;
-                    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] ACCEPT_CONNECT received -> Connection established! (ForceRelays={isUsingRelayFallback}, Socket={socketId.SocketName})");
+                    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] ACCEPT_CONNECT received -> Connection established! (ForceRelays={isUsingRelayFallback}, Socket={socketId.SocketName})");
                     OnConnected?.Invoke();
                     break;
                 case InternalMessages.DISCONNECT:
                     Connected = false;
-                    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] DISCONNECT received from host {hostAddress}.");
+                    global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] DISCONNECT received from host {hostAddress}.");
                     CloseP2PSessionWithUser(hostProductId, socketId);
                     NotifyDisconnectedOnce();
                     break;
@@ -382,7 +382,7 @@ namespace EpicTransport
             // During Phase 1 handshake (before Connected), let Connect() immediately reset the PeerConnection and run Phase 2.
             if (!Connected && !isInPhase2 && phaseInterrupted != null)
             {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Phase 1 closed/failed early for {remoteId} -> escalating immediately to Phase 2.");
+                global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] Phase 1 closed/failed early for {remoteId} -> escalating immediately to Phase 2.");
                 phaseInterrupted.TrySetResult(true);
                 return;
             }

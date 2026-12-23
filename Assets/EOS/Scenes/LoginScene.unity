@@ -940,6 +940,10 @@ PrefabInstance:
       propertyPath: haveAuth
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 7559256550136421865, guid: a2c30d5086916e443bab958094934ae0, type: 3}
+      propertyPath: enableConnectionLogs
+      value: 1
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

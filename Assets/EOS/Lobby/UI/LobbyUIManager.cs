@@ -263,7 +263,7 @@ namespace EOS.Lobby
 
         private void OnStartGameButtonClicked()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] OnStartGameButtonClicked | nextScene='{nextSceneName}', LobbyId={_lobby.CurrentLobbyId}, MemberCount={_lobby.CurrentMemberCount}, IsServerActive={NetworkService.Current.IsServerActive}, IsClientActive={NetworkService.Current.IsClientActive}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] OnStartGameButtonClicked | nextScene='{nextSceneName}', LobbyId={_lobby.CurrentLobbyId}, MemberCount={_lobby.CurrentMemberCount}, IsServerActive={NetworkService.Current.IsServerActive}, IsClientActive={NetworkService.Current.IsClientActive}");
             SetLobbyButtonsInteractable(false);
 
             NetworkService.Current.StartHost(nextSceneName);
@@ -274,7 +274,7 @@ namespace EOS.Lobby
 
         private void HandleStartGameCallback(bool success, string error)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleStartGameCallback | success={success}, error='{error}'");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleStartGameCallback | success={success}, error='{error}'");
             if (!success)
             {
                 NetworkService.Current.StopNetwork();
@@ -285,7 +285,7 @@ namespace EOS.Lobby
 
         private void HandleOnGameStarted(string hostAddress)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleOnGameStarted | host='{hostAddress}', IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}, IsServerActive={NetworkService.Current.IsServerActive}, IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleOnGameStarted | host='{hostAddress}', IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}, IsServerActive={NetworkService.Current.IsServerActive}, IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}");
 
                 if (NetworkService.Current.IsClientConnected)
                 {
@@ -358,7 +358,7 @@ namespace EOS.Lobby
 
         private void HandleOnLobbyLeft()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleOnLobbyLeft -> calling StopNetwork()");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleOnLobbyLeft -> calling StopNetwork()");
             DeactivateAllCards();
             SetPanelState(isInLobby: false);
             SetMenuButtonsInteractable(true);
@@ -391,7 +391,7 @@ namespace EOS.Lobby
 
         private void HandleUnexpectedClientDisconnect()
         {
-            Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleUnexpectedClientDisconnect | IsAutoRejoining={_lobby.IsAutoRejoining}, IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}");
+            global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleUnexpectedClientDisconnect | IsAutoRejoining={_lobby.IsAutoRejoining}, IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}");
 
             if (_lobby.IsAutoRejoining)
             {
@@ -413,7 +413,7 @@ namespace EOS.Lobby
 
         private void HandleAutoRejoinStateChanged(bool isRejoining, string message)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleAutoRejoinStateChanged | isRejoining={isRejoining}, msg='{message}', IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}, IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleAutoRejoinStateChanged | isRejoining={isRejoining}, msg='{message}', IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}, IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
 
             if (isRejoining)
             {

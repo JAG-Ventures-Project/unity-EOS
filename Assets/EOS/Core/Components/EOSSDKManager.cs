@@ -15,10 +15,50 @@ namespace EOS.Core
     {
         [SerializeField] private EosApiKey eosApiKey;
         [SerializeField] private bool haveAuth = false;
+        [Tooltip("Enable verbose [CONN-TRACE] connection, lobby, and EOS P2P diagnostic logs.")]
+        [SerializeField] private bool enableConnectionLogs = false;
 
         public static EOSSDKManager Instance { get; private set; }
         public static PlatformInterface PlatformInterface => Instance?.Service?.PlatformInterface;
         public static event Action OnShutdown;
+
+        public static bool EnableConnectionLogs
+        {
+            get => Instance != null ? Instance.enableConnectionLogs : _enableConnectionLogsFallback;
+            set
+            {
+                _enableConnectionLogsFallback = value;
+                if (Instance != null)
+                {
+                    Instance.enableConnectionLogs = value;
+                }
+            }
+        }
+        private static bool _enableConnectionLogsFallback;
+
+        public static void LogConnection(object message)
+        {
+            if (EnableConnectionLogs)
+            {
+                Debug.Log(message);
+            }
+        }
+
+        public static void LogConnectionWarning(object message)
+        {
+            if (EnableConnectionLogs)
+            {
+                Debug.LogWarning(message);
+            }
+        }
+
+        public static void LogConnectionError(object message)
+        {
+            if (EnableConnectionLogs)
+            {
+                Debug.LogError(message);
+            }
+        }
 
         public static ISteamService SteamService { get; set; } = new NullSteamService();
         public static INetworkSessionService NetworkSession => NetworkService.Current;
@@ -54,6 +94,7 @@ namespace EOS.Core
             if (Instance == null)
             {
                 Instance = this;
+                _enableConnectionLogsFallback = enableConnectionLogs;
                 DontDestroyOnLoad(transform.root.gameObject);
             }
             else

@@ -37,7 +37,7 @@ namespace EOS.Test.Cursor
 
         private void OnEndGameButtonClicked()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EndGame] OnEndGameButtonClicked | UseLobby={FriendsManager.UseLobbySystem}, IsServerActive={NetworkService.Current.IsServerActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EndGame] OnEndGameButtonClicked | UseLobby={FriendsManager.UseLobbySystem}, IsServerActive={NetworkService.Current.IsServerActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
             endGameButton.interactable = false;
 
             if (!FriendsManager.UseLobbySystem)
@@ -76,7 +76,7 @@ namespace EOS.Test.Cursor
 
         private void HandleHostResetMatchCallback(bool success, string error)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EndGame] HandleHostResetMatchCallback | success={success}, error='{error}' -> calling StopNetwork()");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EndGame] HandleHostResetMatchCallback | success={success}, error='{error}' -> calling StopNetwork()");
             if (!success)
             {
                 Debug.LogWarning($"[EndGame] Host reset match callback note: {error}");
@@ -88,7 +88,7 @@ namespace EOS.Test.Cursor
 
         private void HandleClientLeaveLobbyCallback(bool success)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EndGame] HandleClientLeaveLobbyCallback | success={success} -> calling StopNetwork()");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EndGame] HandleClientLeaveLobbyCallback | success={success} -> calling StopNetwork()");
             NetworkService.Current.StopNetwork();
         }
     }

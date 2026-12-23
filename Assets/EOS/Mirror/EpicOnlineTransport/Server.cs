@@ -31,7 +31,7 @@ namespace EpicTransport
             s.OnReceivedData += (id, data, channel) => transport.OnServerDataReceived.Invoke(id, new ArraySegment<byte>(data), channel);
             s.OnReceivedError += (id, exception) => transport.OnServerTransportException?.Invoke(id, exception);
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] CreateServer | maxConnections={maxConnections}, Initialized={EOSSDKComponent.Initialized}, LocalPUID={EOSSDKComponent.LocalUserProductIdString}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] CreateServer | maxConnections={maxConnections}, Initialized={EOSSDKComponent.Initialized}, LocalPUID={EOSSDKComponent.LocalUserProductIdString}");
 
             if (!EOSSDKComponent.Initialized)
             {
@@ -80,11 +80,11 @@ namespace EpicTransport
                         return;
                     }
 
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] OnIncomingConnectionRequest | Remote={result.RemoteUserId}, Socket={result.SocketId.Value.SocketName}, activeClients={epicToMirrorIds.Count}/{maxConnections}");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] OnIncomingConnectionRequest | Remote={result.RemoteUserId}, Socket={result.SocketId.Value.SocketName}, activeClients={epicToMirrorIds.Count}/{maxConnections}");
 
                     if (deadSockets.Contains(result.SocketId.Value.SocketName))
                     {
-                        Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Ignoring request from dead socket {result.SocketId.Value.SocketName}.");
+                        global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Ignoring request from dead socket {result.SocketId.Value.SocketName}.");
                         return;
                     }
 
@@ -104,7 +104,7 @@ namespace EpicTransport
 
                                     if (!isWhitelisted)
                                     {
-                                        Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] [Security] Dropped unauthorized P2P request from {result.RemoteUserId}");
+                                        global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] [Security] Dropped unauthorized P2P request from {result.RemoteUserId}");
 
                                         var closeOptions = new CloseConnectionOptions
                         {
@@ -128,7 +128,7 @@ namespace EpicTransport
                     SocketId = result.SocketId
                 };
                 Result acceptResult = p2p.AcceptConnection(ref acceptOptions);
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] AcceptConnection from {result.RemoteUserId} (Socket={result.SocketId.Value.SocketName}) -> {acceptResult}");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] AcceptConnection from {result.RemoteUserId} (Socket={result.SocketId.Value.SocketName}) -> {acceptResult}");
             }
             else
             {
@@ -163,7 +163,7 @@ protected override void OnReceiveInternalData(InternalMessages type, ProductUser
                 }
 
                 // Client reconnected on a new socket without sending clean DISCONNECT
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Replacing stale connId={existingConnId} for {clientUserId} with new socket {socketId.SocketName}");
+                global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Replacing stale connId={existingConnId} for {clientUserId} with new socket {socketId.SocketName}");
                 if (!string.IsNullOrEmpty(existingSocket.SocketName))
                 {
                     CloseP2PSessionWithUser(clientUserId, existingSocket);
@@ -191,7 +191,7 @@ protected override void OnReceiveInternalData(InternalMessages type, ProductUser
             OnConnected.Invoke(connectionId);
 
             clientUserId.ToString(out Utf8String clientUserIdString);
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Client {clientUserIdString} CONNECTED (connId={connectionId}, Socket={socketId.SocketName})");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Client {clientUserIdString} CONNECTED (connId={connectionId}, Socket={socketId.SocketName})");
             break;
 
         case InternalMessages.DISCONNECT:
@@ -210,7 +210,7 @@ protected override void OnReceiveInternalData(InternalMessages type, ProductUser
                 silentSecondsByUser.Remove(clientUserId);
                 CloseP2PSessionWithUser(clientUserId, socketId);
                 OnDisconnected.Invoke(connId);
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Client {clientUserId} disconnected cleanly (connId={connId}).");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Client {clientUserId} disconnected cleanly (connId={connId}).");
             }
             break;
 
@@ -281,7 +281,7 @@ public void UpdateInactivityWatchdog(float deltaTime)
         }
 
         epicToSocketIds.TryGetValue(userId, out SocketId socketId);
-        Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Client {userId} (connId={connId}) inactive for {transport.serverInactivityTimeout:F1}s. Closing stalled P2P session.");
+        global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Client {userId} (connId={connId}) inactive for {transport.serverInactivityTimeout:F1}s. Closing stalled P2P session.");
 
         epicToMirrorIds.Remove(userId);
         epicToSocketIds.Remove(userId);
@@ -296,7 +296,7 @@ public void Disconnect(int connectionId)
     if (epicToMirrorIds.TryGetValue(connectionId, out ProductUserId userId))
     {
         epicToSocketIds.TryGetValue(userId, out SocketId socketId);
-        Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Disconnect(connId={connectionId}) -> User={userId}, Socket={socketId.SocketName}");
+        global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Disconnect(connId={connectionId}) -> User={userId}, Socket={socketId.SocketName}");
         SendInternal(userId, socketId, InternalMessages.DISCONNECT);
         epicToMirrorIds.Remove(userId);
         epicToSocketIds.Remove(userId);
@@ -314,7 +314,7 @@ public void Shutdown()
     if (isDisposed) return;
     isDisposed = true;
 
-    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Shutdown() | activeClients={epicToMirrorIds.Count}");
+    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Shutdown() | activeClients={epicToMirrorIds.Count}");
 
     // Snapshot active peers before mutating dictionaries to avoid InvalidOperationException.
     var activePeers = new List<(ProductUserId userId, SocketId socketId)>(epicToMirrorIds.Count);
@@ -386,7 +386,7 @@ protected override void OnConnectionFailed(ProductUserId remoteId)
         silentSecondsByUser.Remove(remoteId);
         CloseP2PSessionWithUser(remoteId, socketId);
         OnDisconnected.Invoke(connId);
-        Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Peer connection closed, removed user {remoteId} (connId={connId})");
+        global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] Peer connection closed, removed user {remoteId} (connId={connId})");
     }
 }
     }

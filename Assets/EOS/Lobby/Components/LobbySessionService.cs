@@ -358,7 +358,7 @@ namespace EOS.Lobby
             bool matchAlreadyStarted = LobbySessionState.TryReadAttribute(detailsHandle, LobbyManager.MatchStartedKey, out string startedVal)
                 && startedVal == "true";
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbySessionService] JoinFromDetailsHandle | joinCode='{joinCode}', host='{hostAddress}', matchAlreadyStarted={matchAlreadyStarted}, isAutoRejoin={isAutoRejoin}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbySessionService] JoinFromDetailsHandle | joinCode='{joinCode}', host='{hostAddress}', matchAlreadyStarted={matchAlreadyStarted}, isAutoRejoin={isAutoRejoin}");
 
             if (matchAlreadyStarted)
             {
@@ -366,7 +366,7 @@ namespace EOS.Lobby
                     && allowVal == "true";
                 bool isWhitelistedRejoiner = LobbySessionState.IsUserAllowedToRejoin(detailsHandle, _state.LocalProductUserId);
 
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbySessionService] Match already started check | allowJIP={allowsJoinInProgress}, isWhitelistedRejoiner={isWhitelistedRejoiner}");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbySessionService] Match already started check | allowJIP={allowsJoinInProgress}, isWhitelistedRejoiner={isWhitelistedRejoiner}");
 
                 if (!allowsJoinInProgress && !isWhitelistedRejoiner)
                 {
@@ -390,7 +390,7 @@ namespace EOS.Lobby
             var (onComplete, joinCode, hostAddress, detailsHandle, matchAlreadyStarted, isAutoRejoin) =
                 ((Action<bool, string>, string, string, LobbyDetails, bool, bool))data.ClientData;
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbySessionService] HandleJoinLobbyCallback | Result={data.ResultCode}, LobbyId={data.LobbyId}, host='{hostAddress}', matchAlreadyStarted={matchAlreadyStarted}, isAutoRejoin={isAutoRejoin}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbySessionService] HandleJoinLobbyCallback | Result={data.ResultCode}, LobbyId={data.LobbyId}, host='{hostAddress}', matchAlreadyStarted={matchAlreadyStarted}, isAutoRejoin={isAutoRejoin}");
 
             if (detailsHandle != null)
             {
@@ -436,7 +436,7 @@ namespace EOS.Lobby
             // Auto-rejoin invokes StartClient directly via LobbyRejoinService.
             if (matchAlreadyStarted && !isAutoRejoin)
             {
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbySessionService] Firing _notifyGameStarted(host='{hostAddress}') for join-in-progress");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbySessionService] Firing _notifyGameStarted(host='{hostAddress}') for join-in-progress");
                 _notifyGameStarted.Invoke(hostAddress);
             }
         }

@@ -147,19 +147,21 @@ namespace EOS.Core
 
         private static void HandleEosDiagnosticLog(ref LogMessage message)
         {
+            if (!EOSSDKManager.EnableConnectionLogs) return;
+
             string category = message.Category;
             string text = message.Message;
             switch (message.Level)
             {
                 case LogLevel.Fatal:
                 case LogLevel.Error:
-                    Debug.LogError($"[CONN-TRACE][EOS-SDK][{category}] {text}");
+                    EOSSDKManager.LogConnectionError($"[CONN-TRACE][EOS-SDK][{category}] {text}");
                     break;
                 case LogLevel.Warning:
-                    Debug.LogWarning($"[CONN-TRACE][EOS-SDK][{category}] {text}");
+                    EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][EOS-SDK][{category}] {text}");
                     break;
                 default:
-                    Debug.Log($"[CONN-TRACE][EOS-SDK][{category}] {text}");
+                    EOSSDKManager.LogConnection($"[CONN-TRACE][EOS-SDK][{category}] {text}");
                     break;
             }
         }

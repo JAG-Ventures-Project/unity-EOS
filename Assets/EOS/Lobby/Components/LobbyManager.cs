@@ -191,13 +191,13 @@ namespace EOS.Lobby
         {
             if (!_state.IsInLobby || !_state.IsLobbyOwner || !_state.HasGameStarted || _state.AllowJoinInProgress)
             {
-                UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> ALLOW (bypass: IsInLobby={_state.IsInLobby}, IsOwner={_state.IsLobbyOwner}, HasGameStarted={_state.HasGameStarted}, AllowJIP={_state.AllowJoinInProgress})");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> ALLOW (bypass: IsInLobby={_state.IsInLobby}, IsOwner={_state.IsLobbyOwner}, HasGameStarted={_state.HasGameStarted}, AllowJIP={_state.AllowJoinInProgress})");
                 return true;
             }
 
             if (_state.IsRejoinAllowed(productUserId))
             {
-                UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> ALLOW (whitelisted, count={_state.AllowedRejoiners.Count})");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> ALLOW (whitelisted, count={_state.AllowedRejoiners.Count})");
                 return true;
             }
 
@@ -210,18 +210,18 @@ namespace EOS.Lobby
                 if (isMember)
                 {
                     _state.AllowedRejoiners.Add(productUserId);
-                    UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> ALLOW (live lobby member fallback)");
+                    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> ALLOW (live lobby member fallback)");
                     return true;
                 }
             }
 
-            UnityEngine.Debug.LogWarning($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> DENY (AllowedRejoinersCount={_state.AllowedRejoiners.Count})");
+            global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] ValidateIncomingP2PConnection({productUserId}) -> DENY (AllowedRejoinersCount={_state.AllowedRejoiners.Count})");
             return false;
         }
 
         private void HandleLobbyDisconnected(string error)
         {
-            UnityEngine.Debug.LogWarning($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] HandleLobbyDisconnected | error='{error}'");
+            global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyManager] HandleLobbyDisconnected | error='{error}'");
             if (!_rejoin.HandleLobbyDisconnected())
             {
                 OnLobbyLeft?.Invoke();

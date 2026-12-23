@@ -89,7 +89,7 @@ namespace EOS.Lobby
 
             SnapshotAllowedRejoiners();
             string rejoinersAttr = BuildAllowedRejoinersAttribute();
-            UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyAttributeService] StartGame() updating EOS Lobby | LobbyId={_state.CurrentLobbyId}, AllowedRejoinersCount={_state.AllowedRejoiners.Count}, AllowedRejoiners='{rejoinersAttr}'");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyAttributeService] StartGame() updating EOS Lobby | LobbyId={_state.CurrentLobbyId}, AllowedRejoinersCount={_state.AllowedRejoiners.Count}, AllowedRejoiners='{rejoinersAttr}'");
             AddPublicLobbyAttribute(modHandle, LobbyManager.AllowedRejoinersKey, rejoinersAttr);
             AddPublicLobbyAttribute(modHandle, LobbyManager.MatchStartedKey, "true");
 
@@ -102,7 +102,7 @@ namespace EOS.Lobby
             var (onComplete, modHandle) = ((Action<bool, string>, LobbyModification))data.ClientData;
             modHandle?.Release();
 
-            UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyAttributeService] HandleStartGameUpdateCallback | Result={data.ResultCode}, LobbyId={data.LobbyId}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyAttributeService] HandleStartGameUpdateCallback | Result={data.ResultCode}, LobbyId={data.LobbyId}");
 
             if (data.ResultCode != Result.Success)
             {
@@ -266,7 +266,7 @@ namespace EOS.Lobby
                 PermissionLevel = LobbyPermissionLevel.Publicadvertised
         };
             modHandle.SetPermissionLevel(ref permOptions);
-            UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyAttributeService] ResetMatchState() updating EOS Lobby | LobbyId={_state.CurrentLobbyId}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyAttributeService] ResetMatchState() updating EOS Lobby | LobbyId={_state.CurrentLobbyId}");
             _state.AllowedRejoiners.Clear();
             AddPublicLobbyAttribute(modHandle, LobbyManager.AllowedRejoinersKey, string.Empty);
             AddPublicLobbyAttribute(modHandle, LobbyManager.MatchStartedKey, "false");
@@ -280,7 +280,7 @@ namespace EOS.Lobby
     var (onComplete, modHandle) = ((Action<bool, string>, LobbyModification))data.ClientData;
     modHandle?.Release();
 
-    UnityEngine.Debug.Log($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyAttributeService] HandleResetMatchStateUpdateCallback | Result={data.ResultCode}, LobbyId={data.LobbyId}");
+    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyAttributeService] HandleResetMatchStateUpdateCallback | Result={data.ResultCode}, LobbyId={data.LobbyId}");
 
     if (data.ResultCode != Result.Success)
     {

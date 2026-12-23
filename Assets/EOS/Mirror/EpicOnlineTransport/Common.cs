@@ -115,7 +115,7 @@ namespace EpicTransport
                 interruptedNotificationId = p2p.AddNotifyPeerConnectionInterrupted(ref addNotifyPeerConnectionInterruptedOptions,
                     null, OnPeerConnectionInterrupted);
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Initialized P2P notifications | LocalPUID={EOSSDKComponent.LocalUserProductIdString} | incomingId={incomingNotificationId}, closedId={outgoingNotificationId}, establishedId={establishedNotificationId}, interruptedId={interruptedNotificationId}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Initialized P2P notifications | LocalPUID={EOSSDKComponent.LocalUserProductIdString} | incomingId={incomingNotificationId}, closedId={outgoingNotificationId}, establishedId={establishedNotificationId}, interruptedId={interruptedNotificationId}");
 
             if (outgoingNotificationId == 0 || incomingNotificationId == 0)
             {
@@ -132,7 +132,7 @@ namespace EpicTransport
 
 protected void Dispose()
 {
-    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Dispose() | deadSockets={deadSockets?.Count ?? 0}");
+    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Dispose() | deadSockets={deadSockets?.Count ?? 0}");
 
     var p2p = EOSSDKComponent.GetP2PInterface();
     if (p2p != null)
@@ -188,7 +188,7 @@ protected static bool IsFriendSignalSocket(SocketId socketId)
         return;
     }
 
-    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] EOS OnPeerConnectionEstablished | Remote={result.RemoteUserId}, Socket={result.SocketId.Value.SocketName}, IsTransportSocket={isOurs}, Type={result.ConnectionType}, Route={result.NetworkType}");
+    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] EOS OnPeerConnectionEstablished | Remote={result.RemoteUserId}, Socket={result.SocketId.Value.SocketName}, IsTransportSocket={isOurs}, Type={result.ConnectionType}, Route={result.NetworkType}");
     OnPeerEstablished(result.RemoteUserId, result.SocketId.Value, result.ConnectionType, result.NetworkType);
 }
 
@@ -205,7 +205,7 @@ protected static bool IsFriendSignalSocket(SocketId socketId)
         return;
     }
 
-    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] EOS OnPeerConnectionInterrupted | Remote={result.RemoteUserId}, Socket={result.SocketId.Value.SocketName}");
+    global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] EOS OnPeerConnectionInterrupted | Remote={result.RemoteUserId}, Socket={result.SocketId.Value.SocketName}");
 }
 
 private void OnConnectFail(ref OnRemoteConnectionClosedInfo result)
@@ -226,7 +226,7 @@ private void OnConnectFail(ref OnRemoteConnectionClosedInfo result)
             return;
         }
 
-    Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] EOS OnRemoteConnectionClosed | Remote={result.RemoteUserId}, Socket={result.SocketId.Value.SocketName}, Reason={result.Reason}");
+    global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] EOS OnRemoteConnectionClosed | Remote={result.RemoteUserId}, Socket={result.SocketId.Value.SocketName}, Reason={result.Reason}");
     OnConnectionFailed(result.RemoteUserId);
 }
 
@@ -256,7 +256,7 @@ protected void SendInternal(ProductUserId target, SocketId socketId, InternalMes
     };
     Result result = p2p.SendPacket(ref sendOptions);
 
-    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] SendInternal({type}) -> Target={target}, Socket={socketId.SocketName}, Ch={internal_ch}, Result={result}");
+    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] SendInternal({type}) -> Target={target}, Socket={socketId.SocketName}, Ch={internal_ch}, Result={result}");
 
     if (result != Result.Success)
     {
@@ -287,7 +287,7 @@ protected void Send(ProductUserId host, SocketId socketId, byte[] msgBuffer, byt
 
     if (result != Result.Success)
     {
-        Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Send failed ({result}) on ch={channel} to {host}");
+        global::EOS.Core.EOSSDKManager.LogConnectionError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Send failed ({result}) on ch={channel} to {host}");
     }
 }
 
@@ -320,7 +320,7 @@ private bool Receive(out ProductUserId clientProductUserId, out SocketId socketI
 
     if (result != Result.NotFound)
     {
-        Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] ReceivePacket(ch={channel}) returned: {result}");
+        global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] ReceivePacket(ch={channel}) returned: {result}");
     }
 
     bytesWritten = 0;
@@ -353,7 +353,7 @@ protected virtual void CloseP2PSessionWithUser(ProductUserId clientUserID, Socke
             SocketId = socketId
         };
         Result res = p2p.CloseConnection(ref closeOptions);
-        Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] CloseConnection(User={clientUserID}, Socket={socketId.SocketName}) -> {res}");
+        global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] CloseConnection(User={clientUserID}, Socket={socketId.SocketName}) -> {res}");
     }
 }
 
@@ -382,7 +382,7 @@ protected void ResetPeerConnection(ProductUserId remoteUserId, SocketId currentS
             SocketId = null
         };
         Result res = p2p.CloseConnection(ref closeAllForPeerOptions);
-        Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] ResetPeerConnection(User={remoteUserId}, SocketId=ALL) -> {res}");
+        global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] ResetPeerConnection(User={remoteUserId}, SocketId=ALL) -> {res}");
     }
 }
 
@@ -455,7 +455,7 @@ private void LogPeriodicHealthIfDue()
     foreach (var kvp in incomingPackets) incompleteFragGroups += kvp.Value.Count;
 
     string silentStr = diagLastRxTime >= 0f ? $"{(now - diagLastRxTime):F1}s" : "never";
-    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Health | tx={diagTxPackets}, rx={diagRxPackets}, sinceLastRx={silentStr}, incompleteFrags={incompleteFragGroups}, NAT={natStr}, inQ={inQ}({inBytes}B), outQ={outQ}({outBytes}B)");
+    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Health | tx={diagTxPackets}, rx={diagRxPackets}, sinceLastRx={silentStr}, incompleteFrags={incompleteFragGroups}, NAT={natStr}, inQ={inQ}({inBytes}B), outQ={outQ}({outBytes}B)");
 }
 
 public void ReceiveData()
@@ -475,7 +475,7 @@ public void ReceiveData()
             if (internalBytes == 1)
             {
                 InternalMessages msgType = (InternalMessages)_receiveBuffer[0];
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] ReceiveData(internal) | Type={msgType}, From={clientUserID}, Socket={socketId.SocketName}");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] ReceiveData(internal) | Type={msgType}, From={clientUserID}, Socket={socketId.SocketName}");
                 OnReceiveInternalData(msgType, clientUserID, socketId);
                 if (!transport.enabled || (!transport.ServerActive() && !transport.ClientActive()))
                 {
@@ -484,7 +484,7 @@ public void ReceiveData()
             }
             else
             {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Incorrect package length ({internalBytes}) on internal channel from {clientUserID}");
+                global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Incorrect package length ({internalBytes}) on internal channel from {clientUserID}");
             }
         }
 
@@ -630,7 +630,7 @@ public void ReceiveData()
 }
             catch (Exception e)
             {
-    Debug.LogError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Exception in ReceiveData(): {e}");
+    global::EOS.Core.EOSSDKManager.LogConnectionError($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Exception in ReceiveData(): {e}");
     Debug.LogException(e);
 }
         }

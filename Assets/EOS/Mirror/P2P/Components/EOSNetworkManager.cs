@@ -109,7 +109,7 @@ namespace EOS.P2P
 
         public void StartEosHost(string targetScene = null)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StartEosHost(targetScene='{targetScene}') | ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, maxConnections={maxConnections}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StartEosHost(targetScene='{targetScene}') | ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, maxConnections={maxConnections}");
             CancelSwitchHostRoutine();
             _isVoluntaryDisconnect = false;
             onlineScene = targetScene;
@@ -118,7 +118,7 @@ namespace EOS.P2P
 
         public void StartEosClient(string hostProductUserId)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StartEosClient(host='{hostProductUserId}') | ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, ClientConnected={NetworkClient.isConnected}, TransportClientActive={_eosTransport?.ClientActive()}, TransportServerActive={_eosTransport?.ServerActive()}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StartEosClient(host='{hostProductUserId}') | ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, ClientConnected={NetworkClient.isConnected}, TransportClientActive={_eosTransport?.ClientActive()}, TransportServerActive={_eosTransport?.ServerActive()}");
 
             if (string.IsNullOrEmpty(hostProductUserId))
             {
@@ -131,7 +131,7 @@ namespace EOS.P2P
 
             if (NetworkServer.active || NetworkClient.active || (_eosTransport != null && (_eosTransport.ClientActive() || _eosTransport.ServerActive())))
             {
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] Starting SwitchHostRoutine for host='{hostProductUserId}'");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] Starting SwitchHostRoutine for host='{hostProductUserId}'");
                 _switchHostCoroutine = StartCoroutine(SwitchHostRoutine(hostProductUserId));
                 return;
             }
@@ -154,7 +154,7 @@ namespace EOS.P2P
 
         private System.Collections.IEnumerator SwitchHostRoutine(string hostProductUserId)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] SwitchHostRoutine BEGIN -> target='{hostProductUserId}' | ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, ClientConnected={NetworkClient.isConnected}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] SwitchHostRoutine BEGIN -> target='{hostProductUserId}' | ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, ClientConnected={NetworkClient.isConnected}");
             _isVoluntaryDisconnect = NetworkServer.active || NetworkClient.active || NetworkClient.isConnected;
 
             string savedOfflineScene = offlineScene;
@@ -206,7 +206,7 @@ namespace EOS.P2P
             _isVoluntaryDisconnect = false;
             _switchHostCoroutine = null;
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] SwitchHostRoutine calling StartClient() -> host='{hostProductUserId}'");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] SwitchHostRoutine calling StartClient() -> host='{hostProductUserId}'");
             networkAddress = hostProductUserId;
             StartClient();
         }
@@ -214,7 +214,7 @@ namespace EOS.P2P
         public void StopNetwork()
         {
             bool wasActive = NetworkServer.active || NetworkClient.active || NetworkClient.isConnected;
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StopNetwork() | wasActive={wasActive}, ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, ClientConnected={NetworkClient.isConnected}, TransportClientActive={_eosTransport?.ClientActive()}, TransportServerActive={_eosTransport?.ServerActive()}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StopNetwork() | wasActive={wasActive}, ServerActive={NetworkServer.active}, ClientActive={NetworkClient.active}, ClientConnected={NetworkClient.isConnected}, TransportClientActive={_eosTransport?.ClientActive()}, TransportServerActive={_eosTransport?.ServerActive()}");
             CancelSwitchHostRoutine();
 
             // Only mark voluntary disconnect when Mirror is actually stopping an active session;
@@ -254,7 +254,7 @@ namespace EOS.P2P
 
                 if (currentScene != offlineScene && currentScene != targetSceneName)
                 {
-                    Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StopNetwork() loading offlineScene='{offlineScene}' (current='{currentScene}')");
+                    global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StopNetwork() loading offlineScene='{offlineScene}' (current='{currentScene}')");
                     SceneManager.LoadScene(offlineScene);
                 }
             }
@@ -262,7 +262,7 @@ namespace EOS.P2P
 
         public bool StartMatch(string sceneName)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StartMatch('{sceneName}') | ServerActive={NetworkServer.active}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] StartMatch('{sceneName}') | ServerActive={NetworkServer.active}");
             if (NetworkServer.active)
             {
                 ServerChangeScene(sceneName);
@@ -275,12 +275,12 @@ namespace EOS.P2P
         {
             _isVoluntaryDisconnect = false;
             base.OnStartClient();
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStartClient | networkAddress='{networkAddress}'");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStartClient | networkAddress='{networkAddress}'");
         }
 
         public override void OnClientConnect()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnClientConnect | clientLoadedScene={clientLoadedScene}, ready={NetworkClient.ready}, localPlayer={NetworkClient.localPlayer != null}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnClientConnect | clientLoadedScene={clientLoadedScene}, ready={NetworkClient.ready}, localPlayer={NetworkClient.localPlayer != null}");
             // Mirror architecture: OnClientConnect handles Ready & AddPlayer only when no scene is loaded.
             // When an online scene is used (like GameScene), Mirror's OnClientSceneChanged will
             // trigger Ready and AddPlayer once the scene load finishes.
@@ -300,7 +300,7 @@ namespace EOS.P2P
 
         public override void OnClientSceneChanged()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnClientSceneChanged | scene='{SceneManager.GetActiveScene().name}', isConnected={NetworkClient.isConnected}, ready={NetworkClient.ready}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnClientSceneChanged | scene='{SceneManager.GetActiveScene().name}', isConnected={NetworkClient.isConnected}, ready={NetworkClient.ready}");
             base.OnClientSceneChanged();
         }
 
@@ -311,7 +311,7 @@ namespace EOS.P2P
             bool wasVoluntary = _isVoluntaryDisconnect;
             _isVoluntaryDisconnect = false;
 
-            Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnClientDisconnect | host='{networkAddress}', wasVoluntary={wasVoluntary}, scene='{SceneManager.GetActiveScene().name}'");
+            global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnClientDisconnect | host='{networkAddress}', wasVoluntary={wasVoluntary}, scene='{SceneManager.GetActiveScene().name}'");
 
             if (wasVoluntary)
             {
@@ -323,7 +323,7 @@ namespace EOS.P2P
 
         public override void OnStopClient()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStopClient | TransportClientActive={_eosTransport?.ClientActive()}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStopClient | TransportClientActive={_eosTransport?.ClientActive()}");
             base.OnStopClient();
             _isVoluntaryDisconnect = false;
         }
@@ -331,7 +331,7 @@ namespace EOS.P2P
         public override void OnStartServer()
         {
             _isVoluntaryDisconnect = false;
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStartServer | onlineScene='{onlineScene}', offlineScene='{offlineScene}', activeScene='{SceneManager.GetActiveScene().name}'");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStartServer | onlineScene='{onlineScene}', offlineScene='{offlineScene}', activeScene='{SceneManager.GetActiveScene().name}'");
             base.OnStartServer();
             _eosTransport.ConnectionFilter = ValidateTransportConnection;
 
@@ -345,24 +345,24 @@ namespace EOS.P2P
         public override void OnServerConnect(NetworkConnectionToClient conn)
         {
             base.OnServerConnect(conn);
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnServerConnect | connId={conn.connectionId}, address='{conn.address}', totalConns={NetworkServer.connections.Count}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnServerConnect | connId={conn.connectionId}, address='{conn.address}', totalConns={NetworkServer.connections.Count}");
         }
 
         public override void OnServerReady(NetworkConnectionToClient conn)
         {
             base.OnServerReady(conn);
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnServerReady | connId={conn.connectionId}, address='{conn.address}'");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnServerReady | connId={conn.connectionId}, address='{conn.address}'");
         }
 
         public override void OnServerDisconnect(NetworkConnectionToClient conn)
         {
-            Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnServerDisconnect | connId={conn.connectionId}, address='{conn.address}'");
+            global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnServerDisconnect | connId={conn.connectionId}, address='{conn.address}'");
             base.OnServerDisconnect(conn);
         }
 
         public override void OnServerSceneChanged(string sceneName)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnServerSceneChanged | scene='{sceneName}'");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnServerSceneChanged | scene='{sceneName}'");
             base.OnServerSceneChanged(sceneName);
         }
 
@@ -370,18 +370,18 @@ namespace EOS.P2P
         {
             if (remoteUserId == null || !remoteUserId.IsValid())
             {
-                Debug.LogWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] ValidateTransportConnection -> FALSE (null/invalid PUID)");
+                global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] ValidateTransportConnection -> FALSE (null/invalid PUID)");
                 return false;
             }
 
             bool result = ConnectionValidator == null || ConnectionValidator.Invoke(remoteUserId.ToString());
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] ValidateTransportConnection({remoteUserId}) -> {result}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] ValidateTransportConnection({remoteUserId}) -> {result}");
             return result;
         }
 
         public override void OnStopServer()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStopServer | TransportServerActive={_eosTransport?.ServerActive()}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EOSNetworkManager] OnStopServer | TransportServerActive={_eosTransport?.ServerActive()}");
             base.OnStopServer();
             _isVoluntaryDisconnect = false;
         }

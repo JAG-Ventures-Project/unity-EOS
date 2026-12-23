@@ -86,7 +86,7 @@ namespace EpicTransport
                 RelayControl = control
             };
             Result res = p2p.SetRelayControl(ref setRelayControlOptions);
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ApplyRelayControl({control}) -> {res}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ApplyRelayControl({control}) -> {res}");
         }
 
         private void Awake()
@@ -103,7 +103,7 @@ namespace EpicTransport
                 Debug.LogWarning("EOS Transport Channel[1] is not UnreliableUnordered, Mirror expects Channel 1 to be UnreliableUnordered, only change this if you know what you are doing.");
             }
 
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Awake | timeout={timeout}s, enableRelayFallback={enableRelayFallback}, clientInactivity={clientInactivityTimeout}s, serverInactivity={serverInactivityTimeout}s, relayControl={relayControl}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Awake | timeout={timeout}s, enableRelayFallback={enableRelayFallback}, clientInactivity={clientInactivityTimeout}s, serverInactivity={serverInactivityTimeout}s, relayControl={relayControl}");
 
             StartCoroutine("FetchEpicAccountId");
             StartCoroutine("ChangeRelayStatus");
@@ -166,7 +166,7 @@ namespace EpicTransport
         public override bool ClientConnected() => ClientActive() && client.Connected;
         public override void ClientConnect(string address)
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientConnect('{address}') | Initialized={EOSSDKComponent.Initialized}, ServerActive={ServerActive()}, ClientActive={ClientActive()}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientConnect('{address}') | Initialized={EOSSDKComponent.Initialized}, ServerActive={ServerActive()}, ClientActive={ClientActive()}");
 
             if (!EOSSDKComponent.Initialized)
             {
@@ -243,7 +243,7 @@ namespace EpicTransport
 
         public override void ClientDisconnect()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientDisconnect() | ClientActive={ClientActive()}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ClientDisconnect() | ClientActive={ClientActive()}");
             if (ClientActive())
             {
                 Shutdown();
@@ -255,7 +255,7 @@ namespace EpicTransport
         public override bool ServerActive() => server != null;
         public override void ServerStart()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStart() | Initialized={EOSSDKComponent.Initialized}, ClientActive={ClientActive()}, ServerActive={ServerActive()}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStart() | Initialized={EOSSDKComponent.Initialized}, ClientActive={ClientActive()}, ServerActive={ServerActive()}");
 
             if (!EOSSDKComponent.Initialized)
             {
@@ -330,7 +330,7 @@ namespace EpicTransport
         public override string ServerGetClientAddress(int connectionId) => ServerActive() ? server.ServerGetClientAddress(connectionId) : string.Empty;
         public override void ServerStop()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStop() | ServerActive={ServerActive()}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] ServerStop() | ServerActive={ServerActive()}");
             if (ServerActive())
             {
                 Shutdown();
@@ -386,7 +386,7 @@ namespace EpicTransport
 
         public override void Shutdown()
         {
-            Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Shutdown() | serverNotNull={server != null}, clientNotNull={client != null}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] Shutdown() | serverNotNull={server != null}, clientNotNull={client != null}");
 
             try
             {
@@ -486,7 +486,7 @@ namespace EpicTransport
             var queryNatOptions = new QueryNATTypeOptions();
             p2p.QueryNATType(ref queryNatOptions, null, (ref OnQueryNATTypeCompleteInfo info) =>
             {
-                Debug.Log($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] QueryNATType complete | Result={info.ResultCode}, NATType={info.NATType}");
+                global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][EosTransport] QueryNATType complete | Result={info.ResultCode}, NATType={info.NATType}");
             });
         }
 
