@@ -61,6 +61,12 @@ namespace EpicTransport
         private readonly List<PacketKey> _keysToRemoveBuffer = new List<PacketKey>();
         private readonly byte[] _receiveBuffer = new byte[P2PInterface.MAX_PACKET_SIZE];
         private readonly ArraySegment<byte> _receiveSegment;
+        private P2PInterface _p2pInterface;
+        private SocketId _receiveSocketId;
+        private ReceivePacketOptions _receiveOptions = new ReceivePacketOptions
+        {
+            MaxDataSizeBytes = P2PInterface.MAX_PACKET_SIZE
+        };
 
         protected Common(EosTransport transport)
         {
@@ -71,7 +77,7 @@ namespace EpicTransport
             deadSockets = new List<string>();
             diagNextHealthLogTime = Time.unscaledTime + HealthLogIntervalSeconds;
 
-            var p2p = EOSSDKComponent.GetP2PInterface();
+            var p2p = _p2pInterface = EOSSDKComponent.GetP2PInterface();
             if (p2p != null)
             {
                 var addNotifyPeerConnectionRequestOptions = new AddNotifyPeerConnectionRequestOptions
@@ -134,7 +140,7 @@ namespace EpicTransport
         {
             global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] Dispose() | deadSockets={deadSockets?.Count ?? 0}");
 
-            var p2p = EOSSDKComponent.GetP2PInterface();
+            var p2p = _p2pInterface ?? EOSSDKComponent.GetP2PInterface();
             if (p2p != null)
             {
                 if (incomingNotificationId != 0)
@@ -158,6 +164,8 @@ namespace EpicTransport
                     interruptedNotificationId = 0;
                 }
             }
+
+            _p2pInterface = null;
 
             incomingPackets.Clear();
             transport.ResetIgnoreMessagesAtStartUpTimer();
@@ -266,7 +274,7 @@ namespace EpicTransport
 
         protected void Send(ProductUserId host, SocketId socketId, byte[] msgBuffer, byte channel)
         {
-            var p2p = EOSSDKComponent.GetP2PInterface();
+            var p2p = _p2pInterface ?? (_p2pInterface = EOSSDKComponent.GetP2PInterface());
             if (p2p == null || host == null || !host.IsValid() || string.IsNullOrEmpty(socketId.SocketName)) return;
 
             PacketReliability reliability = channels[channel];
@@ -293,7 +301,7 @@ namespace EpicTransport
 
         private bool Receive(out ProductUserId clientProductUserId, out SocketId socketId, out int bytesWritten, byte channel)
         {
-            var p2p = EOSSDKComponent.GetP2PInterface();
+            var p2p = _p2pInterface ?? (_p2pInterface = EOSSDKComponent.GetP2PInterface());
             if (p2p == null)
             {
                 clientProductUserId = null;
@@ -302,18 +310,14 @@ namespace EpicTransport
                 return false;
             }
 
-            var receiveOptions = new ReceivePacketOptions
-            {
-                LocalUserId = EOSSDKComponent.LocalUserProductId,
-                MaxDataSizeBytes = P2PInterface.MAX_PACKET_SIZE,
-                RequestedChannel = channel
-            };
+            _receiveOptions.LocalUserId = EOSSDKComponent.LocalUserProductId;
+            _receiveOptions.RequestedChannel = channel;
             clientProductUserId = null;
-            socketId = default;
-            Result result = p2p.ReceivePacket(ref receiveOptions, ref clientProductUserId, ref socketId, out byte outChannel, _receiveSegment, out uint outBytesWritten);
+            Result result = p2p.ReceivePacket(ref _receiveOptions, ref clientProductUserId, ref _receiveSocketId, out byte outChannel, _receiveSegment, out uint outBytesWritten);
 
             if (result == Result.Success)
             {
+                socketId = _receiveSocketId;
                 bytesWritten = (int)outBytesWritten;
                 return true;
             }
@@ -323,6 +327,7 @@ namespace EpicTransport
                 global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][{GetType().Name}] ReceivePacket(ch={channel}) returned: {result}");
             }
 
+            socketId = default;
             bytesWritten = 0;
             clientProductUserId = null;
             return false;
