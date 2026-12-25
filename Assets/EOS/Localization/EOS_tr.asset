@@ -1,0 +1,227 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: EOS_tr
+  m_EditorClassIdentifier: Unity.Localization::UnityEngine.Localization.Tables.StringTable
+  m_LocaleId:
+    m_Code: tr
+  m_SharedData: {fileID: 11400000, guid: 988d66aa44f63b94f9d7d6389830f916, type: 2}
+  m_Metadata:
+    m_Items: []
+  m_TableData:
+  - m_Id: 1001
+    m_Localized: "Arkada\u015F parametresi bo\u015F olamaz."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1002
+    m_Localized: "Zaten ayn\u0131 lobide veya oyundas\u0131n\u0131z."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1003
+    m_Localized: "Bu arkada\u015F hen\xFCz oyuna giri\u015F yapmad\u0131."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1004
+    m_Localized: "Bu arkada\u015F\u0131n davet edilebilecek aktif bir cross-play kimli\u011Fi yok."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1005
+    m_Localized: "Engellenen bir oyuncu davet edilemez."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1006
+    m_Localized: "Hedef oyuncu kimli\u011Fi ge\xE7ersiz."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1007
+    m_Localized: "Oyun daveti g\xF6nderildi!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1008
+    m_Localized: "Steam oyun daveti g\xF6nderildi!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1009
+    m_Localized: "Steam oyun daveti g\xF6nderilemedi."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1010
+    m_Localized: "Steam daveti g\xF6ndermek i\xE7in bir lobide olmal\u0131s\u0131n\u0131z."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1011
+    m_Localized: "Lobi kat\u0131l\u0131m kodu kullan\u0131lam\u0131yor."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1012
+    m_Localized: "Kat\u0131lma iste\u011Fi g\xF6nderildi!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1013
+    m_Localized: "Kat\u0131lma iste\u011Fi kabul edildi!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1014
+    m_Localized: "Kat\u0131lma iste\u011Fi reddedildi."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1015
+    m_Localized: "{0} kat\u0131lma iste\u011Fini kabul etti! Kat\u0131l\u0131n\u0131yor..."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1016
+    m_Localized: "{0} kat\u0131lma iste\u011Fini reddetti."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1017
+    m_Localized: "{0} oyun davetini kabul etti ve kat\u0131l\u0131yor!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1018
+    m_Localized: "{0} oyun davetini reddetti."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1019
+    m_Localized: "Steam davetiyle lobiye kat\u0131l\u0131n\u0131yor..."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1020
+    m_Localized: "Steam davetiyle lobiye kat\u0131l\u0131nd\u0131!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1021
+    m_Localized: "Steam davetiyle oyuna kat\u0131l\u0131n\u0131yor..."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1022
+    m_Localized: "Steam davetiyle lobiye kat\u0131l\u0131namad\u0131."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1023
+    m_Localized: "Lobiye kat\u0131l\u0131namad\u0131: {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1024
+    m_Localized: "Steam davetine kat\u0131l\u0131namad\u0131: Lobi sistemi kullan\u0131lam\u0131yor."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1025
+    m_Localized: "Sunucu oturumu ba\u015Flat\u0131lamad\u0131."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1026
+    m_Localized: "Yerel kullan\u0131c\u0131 ProductUserId kullan\u0131lam\u0131yor."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1027
+    m_Localized: "Sunucu adresi kullan\u0131lam\u0131yor."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1028
+    m_Localized: "Oyuncu zaten arkada\u015F listende."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1029
+    m_Localized: "Kendini arayamaz veya ekleyemezsin."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1030
+    m_Localized: "Arama sorgusu bo\u015F olamaz."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1031
+    m_Localized: "Oyuncu bulunamad\u0131."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1032
+    m_Localized: Oyuncu
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1033
+    m_Localized: Birlikte Oynayalim!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1034
+    m_Localized: "Ma\xE7a kat\u0131lmak istiyor"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1035
+    m_Localized: Engellendi
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1036
+    m_Localized: "Arkada\u015Fl\u0131k \u0130ste\u011Fi"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1037
+    m_Localized: "\u0130stek G\xF6nderildi"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1038
+    m_Localized: "Arkada\u015F listesinde de\u011Fil"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1039
+    m_Localized: "\xC7evrimi\xE7i"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1040
+    m_Localized: Oyunda
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1041
+    m_Localized: Lobide
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1042
+    m_Localized: "Ma\xE7ta"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1043
+    m_Localized: "\xC7evrimd\u0131\u015F\u0131"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1044
+    m_Localized: "Kopyaland\u0131!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1045
+    m_Localized: "Arkada\u015Fl\u0131k \u0130ste\u011Fi"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1046
+    m_Localized: "Kat\u0131lma \u0130ste\u011Fi"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1047
+    m_Localized: Oyun Daveti
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1048
+    m_Localized: Bildirim
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1049
+    m_Localized: "{0} sana arkada\u015Fl\u0131k iste\u011Fi g\xF6nderdi"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1050
+    m_Localized: "{0} ma\xE7\u0131na kat\u0131lmak istiyor"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1051
+    m_Localized: "{0} seni oyuna davet etti"
+    m_Metadata:
+      m_Items: []
+  references:
+    version: 2
+    RefIds: []

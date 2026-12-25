@@ -10,6 +10,7 @@ namespace EOS.Core
         bool IsServerActive { get; }
         bool IsClientConnected { get; }
         bool IsClientActive { get; }
+        string CurrentHostAddress { get; }
         bool AutoRejoinMatch { get; }
         int MaxConnections { get; set; }
 

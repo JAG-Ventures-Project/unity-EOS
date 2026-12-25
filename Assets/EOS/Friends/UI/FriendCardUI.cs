@@ -1,4 +1,5 @@
 using System;
+using EOS.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -146,7 +147,7 @@ namespace EOS.Friends
             _lobbyInvite = null;
             _onActionClicked = onActionClicked;
 
-            userNameText.text = string.IsNullOrWhiteSpace(model.DisplayName) ? "Player" : model.DisplayName;
+            userNameText.text = string.IsNullOrWhiteSpace(model.DisplayName) ? EOSLocalization.Get(EOSLocKeys.PlayerFallbackName) : model.DisplayName;
             UpdateStatusDisplay(model);
             UpdateAvatarDisplay(model.AvatarTexture);
             ActivateActionMenu(tab, friendsService);
@@ -161,8 +162,8 @@ namespace EOS.Friends
             _model = null;
             _onActionClicked = onActionClicked;
 
-            userNameText.text = string.IsNullOrWhiteSpace(invite.InviterDisplayName) ? "Player" : invite.InviterDisplayName;
-            statusText.text = "Let's Play Together!";
+            userNameText.text = string.IsNullOrWhiteSpace(invite.InviterDisplayName) ? EOSLocalization.Get(EOSLocKeys.PlayerFallbackName) : invite.InviterDisplayName;
+            statusText.text = EOSLocalization.Get(EOSLocKeys.InvitePlayTogether);
             statusText.color = inGameColor;
 
             string inviterPuid = invite.InviterUserId != null ? invite.InviterUserId.ToString() : null;
@@ -254,7 +255,7 @@ namespace EOS.Friends
         {
             if (model.IsJoinRequest)
             {
-                statusText.text = "Wants to join match";
+                statusText.text = EOSLocalization.Get(EOSLocKeys.StatusWantsToJoin);
                 statusText.color = inGameColor;
                 return;
             }
@@ -262,22 +263,22 @@ namespace EOS.Friends
             switch (model.Status)
             {
                 case FriendRelationStatus.Blocked:
-                    statusText.text = "Blocked";
+                    statusText.text = EOSLocalization.Get(EOSLocKeys.StatusBlocked);
                     statusText.color = blockedColor;
                     break;
 
                 case FriendRelationStatus.PendingIncoming:
-                    statusText.text = "Friend Request";
+                    statusText.text = EOSLocalization.Get(EOSLocKeys.StatusFriendRequest);
                     statusText.color = pendingColor;
                     break;
 
                 case FriendRelationStatus.PendingOutgoing:
-                    statusText.text = "Request Sent";
+                    statusText.text = EOSLocalization.Get(EOSLocKeys.StatusRequestSent);
                     statusText.color = offlineColor;
                     break;
 
                 case FriendRelationStatus.None:
-                    statusText.text = "Not in friends";
+                    statusText.text = EOSLocalization.Get(EOSLocKeys.StatusNotInFriends);
                     statusText.color = offlineColor;
                     break;
 
@@ -285,23 +286,23 @@ namespace EOS.Friends
                     switch (model.Presence)
                     {
                         case FriendPresenceState.Online:
-                            statusText.text = "Online";
+                            statusText.text = EOSLocalization.Get(EOSLocKeys.StatusOnline);
                             statusText.color = onlineColor;
                             break;
                         case FriendPresenceState.InGame:
-                            statusText.text = "In Game";
+                            statusText.text = EOSLocalization.Get(EOSLocKeys.StatusInGame);
                             statusText.color = onlineColor;
                             break;
                         case FriendPresenceState.InLobby:
-                            statusText.text = "In Lobby";
+                            statusText.text = EOSLocalization.Get(EOSLocKeys.StatusInLobby);
                             statusText.color = inGameColor;
                             break;
                         case FriendPresenceState.InMatch:
-                            statusText.text = "In Match";
+                            statusText.text = EOSLocalization.Get(EOSLocKeys.StatusInMatch);
                             statusText.color = inGameColor;
                             break;
                         default:
-                            statusText.text = "Offline";
+                            statusText.text = EOSLocalization.Get(EOSLocKeys.StatusOffline);
                             statusText.color = offlineColor;
                             break;
                     }
@@ -340,7 +341,7 @@ namespace EOS.Friends
         {
             if (_createdAvatarSprite != null)
             {
-                // Destroy(_createdAvatarSprite);
+                Destroy(_createdAvatarSprite);
                 _createdAvatarSprite = null;
             }
             _boundAvatarTexture = null;

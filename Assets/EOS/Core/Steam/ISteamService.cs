@@ -16,6 +16,8 @@ namespace EOS.Core
         Texture2D GetAvatar();
         void RequestWebTicket(Action<bool, string, string> onComplete);
         void CancelTicket();
+        bool InviteUserToGame(string steamUserId, string connectString);
+        event Action<string> OnGameRichPresenceJoinRequested;
         IPlatformFriendsProvider CreateFriendsProvider();
     }
 }

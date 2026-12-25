@@ -19,9 +19,7 @@ namespace EOS.Friends
         private readonly Action<FriendNotificationType, string, string> _onNotificationReceived;
 
         private Action<bool, string> _pendingAddFriendCallback;
-        private Action<bool, string> _pendingStoreMutationCallback;
-        private FriendSignal _pendingSignalToSend;
-        private string _pendingMutationSuccessMessage;
+        private readonly Queue<(FriendSignal SignalToSend, string SuccessMessage, Action<bool, string> OnComplete)> _pendingStoreMutations = new();
 
         public FriendRelationshipService(
             ICrossPlayFriendsStore friendsStore,
@@ -269,21 +267,15 @@ namespace EOS.Friends
 
         private void ExecuteStoreMutation(FriendSignal signalToSend, string successMessage, Action<bool, string> onComplete)
         {
-            _pendingSignalToSend = signalToSend;
-            _pendingMutationSuccessMessage = successMessage;
-            _pendingStoreMutationCallback = onComplete;
+            _pendingStoreMutations.Enqueue((signalToSend, successMessage, onComplete));
             _friendsStore.Save(HandleStoreMutationSaved);
         }
 
         private void HandleStoreMutationSaved(bool success, string error)
         {
-            FriendSignal signalToSend = _pendingSignalToSend;
-            string successMessage = _pendingMutationSuccessMessage;
-            Action<bool, string> callback = _pendingStoreMutationCallback;
+            if (_pendingStoreMutations.Count == 0) return;
 
-            _pendingSignalToSend = null;
-            _pendingMutationSuccessMessage = null;
-            _pendingStoreMutationCallback = null;
+            var (signalToSend, successMessage, callback) = _pendingStoreMutations.Dequeue();
 
             if (success)
             {
@@ -325,4 +317,3 @@ namespace EOS.Friends
         }
     }
 }
-

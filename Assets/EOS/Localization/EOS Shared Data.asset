@@ -1,0 +1,232 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b11a58205ec3474ca216360e9fa74a8, type: 3}
+  m_Name: EOS Shared Data
+  m_EditorClassIdentifier: Unity.Localization::UnityEngine.Localization.Tables.SharedTableData
+  m_TableCollectionName: EOS
+  m_TableCollectionNameGuidString: 00000000000000000000000000000000
+  m_Entries:
+  - m_Id: 1001
+    m_Key: eos.friends.param_null
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1002
+    m_Key: eos.friends.already_in_same_session
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1003
+    m_Key: eos.friends.not_logged_in
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1004
+    m_Key: eos.friends.no_crossplay_id
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1005
+    m_Key: eos.friends.cannot_invite_blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1006
+    m_Key: eos.friends.target_invalid
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1007
+    m_Key: eos.friends.game_invite_sent
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1008
+    m_Key: eos.friends.steam_invite_sent
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1009
+    m_Key: eos.friends.steam_invite_failed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1010
+    m_Key: eos.friends.must_be_in_lobby_steam_invite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1011
+    m_Key: eos.friends.lobby_join_code_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1012
+    m_Key: eos.friends.join_request_sent
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1013
+    m_Key: eos.friends.join_request_accepted
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1014
+    m_Key: eos.friends.join_request_declined
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1015
+    m_Key: eos.friends.join_request_accepted_notif
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1016
+    m_Key: eos.friends.join_request_declined_notif
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1017
+    m_Key: eos.friends.game_invite_accepted_notif
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1018
+    m_Key: eos.friends.game_invite_declined_notif
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1019
+    m_Key: eos.friends.joining_lobby_steam_invite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1020
+    m_Key: eos.friends.joined_lobby_steam_invite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1021
+    m_Key: eos.friends.joining_game_steam_invite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1022
+    m_Key: eos.friends.failed_to_join_lobby
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1023
+    m_Key: eos.friends.failed_to_join_lobby_reason
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1024
+    m_Key: eos.friends.lobby_system_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1025
+    m_Key: eos.network.failed_to_start_host
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1026
+    m_Key: eos.network.local_puid_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1027
+    m_Key: eos.network.host_address_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1028
+    m_Key: eos.friends.already_friends
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1029
+    m_Key: eos.friends.cannot_search_self
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1030
+    m_Key: eos.friends.search_query_empty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1031
+    m_Key: eos.friends.player_not_found
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1032
+    m_Key: eos.ui.player_fallback
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1033
+    m_Key: eos.ui.invite_play_together
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1034
+    m_Key: eos.ui.status_wants_to_join
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1035
+    m_Key: eos.ui.status_blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1036
+    m_Key: eos.ui.status_friend_request
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1037
+    m_Key: eos.ui.status_request_sent
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1038
+    m_Key: eos.ui.status_not_in_friends
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1039
+    m_Key: eos.ui.status_online
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1040
+    m_Key: eos.ui.status_in_game
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1041
+    m_Key: eos.ui.status_in_lobby
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1042
+    m_Key: eos.ui.status_in_match
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1043
+    m_Key: eos.ui.status_offline
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1044
+    m_Key: eos.ui.copied
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1045
+    m_Key: eos.notif.title_friend_request
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1046
+    m_Key: eos.notif.title_join_request
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1047
+    m_Key: eos.notif.title_game_invite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1048
+    m_Key: eos.notif.title_default
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1049
+    m_Key: eos.notif.msg_friend_request
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1050
+    m_Key: eos.notif.msg_join_request
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1051
+    m_Key: eos.notif.msg_game_invite
+    m_Metadata:
+      m_Items: []
+  m_Metadata:
+    m_Items: []
+  m_KeyGenerator:
+    rid: 513918911091835223
+  references:
+    version: 2
+    RefIds:
+    - rid: 513918911091835223
+      type: {class: DistributedUIDGenerator, ns: UnityEngine.Localization.Tables, asm: Unity.Localization}
+      data:
+        m_CustomEpoch: 1798206945748

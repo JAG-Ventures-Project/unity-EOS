@@ -198,6 +198,12 @@ namespace EOS.Lobby
                 OnInviteRemoved?.Invoke(inviteId);
             }
 
+            if (success)
+            {
+                ClearAllInvites();
+                FriendsManager.Instance?.ClearPendingMatchInvitesAndRequests();
+            }
+
             // if joining an in-progress game match, auto-connect client directly to host if not already connecting
             if (success && _lobby.HasGameStarted && !NetworkService.Current.IsClientActive && !NetworkService.Current.IsClientConnected && !string.IsNullOrEmpty(error))
             {
@@ -229,6 +235,31 @@ namespace EOS.Lobby
                 _lobby.RejectInvite(existing.InviteId, null);
             }
             OnInviteRemoved?.Invoke(existing.InviteId);
+        }
+
+        public int PurgeExpiredInvites(TimeSpan maxAge)
+        {
+            if (_pendingInvites.Count == 0) return 0;
+
+            DateTime now = DateTime.UtcNow;
+            int removed = 0;
+
+            for (int i = _pendingInvites.Count - 1; i >= 0; i--)
+            {
+                LobbyInviteModel invite = _pendingInvites[i];
+                if (now - invite.ReceivedAt >= maxAge)
+                {
+                    RemoveInviteInternal(invite);
+                    if (!string.Equals(invite.InviteId, _pendingExecuteInviteId, StringComparison.Ordinal))
+                    {
+                        _lobby.RejectInvite(invite.InviteId, null);
+                    }
+                    OnInviteRemoved?.Invoke(invite.InviteId);
+                    removed++;
+                }
+            }
+
+            return removed;
         }
 
         public void ClearAllInvites()

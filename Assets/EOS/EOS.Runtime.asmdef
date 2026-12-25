@@ -29,6 +29,11 @@
             "name": "com.jagventures.lazylist",
             "expression": "",
             "define": "LAZYLIST"
+        },
+        {
+            "name": "com.unity.localization",
+            "expression": "",
+            "define": "UNITY_LOCALIZATION"
         }
     ],
     "noEngineReferences": false

@@ -14,6 +14,8 @@ namespace EOS.Friends
     /// </summary>
     internal sealed class PlayerLookupService
     {
+        private const int MaxExternalAccountQueryBatchSize = 128;
+
         private readonly ConnectInterface _connectHandle;
 
         private Action<PlayerLookupResult> _pendingLookupCallback;
@@ -161,48 +163,69 @@ namespace EOS.Friends
                 return;
             }
 
-            var externalIds = new List<Utf8String>();
+            var matchingFriends = new List<PlatformFriend>();
             for (int i = 0; i < platformFriends.Count; i++)
             {
                 PlatformFriend pf = platformFriends[i];
                 if (pf.Platform == provider && !string.IsNullOrEmpty(pf.PlatformUserId))
                 {
-                    externalIds.Add(pf.PlatformUserId);
+                    matchingFriends.Add(pf);
                 }
             }
 
-            if (externalIds.Count == 0)
+            if (matchingFriends.Count == 0)
             {
                 onComplete?.Invoke();
                 return;
+            }
+
+            QueryBatchChunk(matchingFriends, 0, accountType, onComplete);
+        }
+
+        private void QueryBatchChunk(
+            List<PlatformFriend> matchingFriends,
+            int offset,
+            ExternalAccountType accountType,
+            Action onComplete)
+        {
+            ProductUserId localPuid = GetLocalPuid();
+            if (localPuid == null || _connectHandle == null || offset >= matchingFriends.Count)
+            {
+                onComplete?.Invoke();
+                return;
+            }
+
+            int count = Math.Min(MaxExternalAccountQueryBatchSize, matchingFriends.Count - offset);
+            var chunkIds = new Utf8String[count];
+            for (int i = 0; i < count; i++)
+            {
+                chunkIds[i] = matchingFriends[offset + i].PlatformUserId;
             }
 
             var queryOptions = new QueryExternalAccountMappingsOptions
             {
                 LocalUserId = localPuid,
                 AccountIdType = accountType,
-                ExternalAccountIds = externalIds.ToArray()
+                ExternalAccountIds = chunkIds
             };
 
             _connectHandle.QueryExternalAccountMappings(
                 ref queryOptions,
-                (this, platformFriends, provider, accountType, onComplete),
+                (this, matchingFriends, offset, count, accountType, onComplete),
                 HandleBatchMappingsCallback);
         }
 
         private static void HandleBatchMappingsCallback(ref QueryExternalAccountMappingsCallbackInfo data)
         {
-            var (service, platformFriends, provider, accountType, onComplete) =
-                ((PlayerLookupService, List<PlatformFriend>, LoginProvider, ExternalAccountType, Action))data.ClientData;
+            var (service, matchingFriends, offset, count, accountType, onComplete) =
+                ((PlayerLookupService, List<PlatformFriend>, int, int, ExternalAccountType, Action))data.ClientData;
 
             ProductUserId localPuid = GetLocalPuid();
-            if (data.ResultCode == Result.Success && localPuid != null)
+            if (data.ResultCode == Result.Success && localPuid != null && service._connectHandle != null)
             {
-                for (int i = 0; i < platformFriends.Count; i++)
+                for (int i = 0; i < count; i++)
                 {
-                    PlatformFriend pf = platformFriends[i];
-                    if (pf.Platform != provider || string.IsNullOrEmpty(pf.PlatformUserId)) continue;
-
+                    PlatformFriend pf = matchingFriends[offset + i];
                     var getOptions = new GetExternalAccountMappingsOptions
                     {
                         LocalUserId = localPuid,
@@ -218,7 +241,15 @@ namespace EOS.Friends
                 }
             }
 
-            onComplete?.Invoke();
+            int nextOffset = offset + count;
+            if (nextOffset < matchingFriends.Count)
+            {
+                service.QueryBatchChunk(matchingFriends, nextOffset, accountType, onComplete);
+            }
+            else
+            {
+                onComplete?.Invoke();
+            }
         }
 
         private static void HandleSinglePlatformResolveCallback(ref QueryExternalAccountMappingsCallbackInfo data)

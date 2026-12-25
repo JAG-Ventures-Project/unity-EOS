@@ -1,0 +1,227 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: EOS_en
+  m_EditorClassIdentifier: Unity.Localization::UnityEngine.Localization.Tables.StringTable
+  m_LocaleId:
+    m_Code: en
+  m_SharedData: {fileID: 11400000, guid: 988d66aa44f63b94f9d7d6389830f916, type: 2}
+  m_Metadata:
+    m_Items: []
+  m_TableData:
+  - m_Id: 1001
+    m_Localized: Friend parameter cannot be null.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1002
+    m_Localized: Already in the same lobby or game.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1003
+    m_Localized: This friend has not logged into the game yet.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1004
+    m_Localized: This friend does not have an active cross-play ID to invite.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1005
+    m_Localized: Cannot invite a blocked player.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1006
+    m_Localized: Target player ID is invalid.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1007
+    m_Localized: Game invite sent!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1008
+    m_Localized: Steam game invite sent!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1009
+    m_Localized: Failed to send Steam game invite.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1010
+    m_Localized: You must be in a lobby to send a Steam invite.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1011
+    m_Localized: Lobby join code is unavailable.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1012
+    m_Localized: Join request sent!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1013
+    m_Localized: Join request accepted!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1014
+    m_Localized: Join request declined.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1015
+    m_Localized: '{0} accepted your join request! Joining...'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1016
+    m_Localized: '{0} declined your join request.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1017
+    m_Localized: '{0} accepted your game invite and is joining!'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1018
+    m_Localized: '{0} declined your game invite.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1019
+    m_Localized: Joining lobby from Steam invite...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1020
+    m_Localized: Joined lobby from Steam invite!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1021
+    m_Localized: Joining game from Steam invite...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1022
+    m_Localized: Failed to join lobby from Steam invite.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1023
+    m_Localized: 'Failed to join lobby: {0}'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1024
+    m_Localized: 'Failed to join Steam invite: Lobby system is unavailable.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1025
+    m_Localized: Failed to start host session.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1026
+    m_Localized: Local user ProductUserId is unavailable.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1027
+    m_Localized: Host address is unavailable.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1028
+    m_Localized: Player is already in your friends list.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1029
+    m_Localized: You cannot search or add yourself.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1030
+    m_Localized: Search query cannot be empty.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1031
+    m_Localized: Player not found.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1032
+    m_Localized: Player
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1033
+    m_Localized: Let's Play Together!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1034
+    m_Localized: Wants to join match
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1035
+    m_Localized: Blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1036
+    m_Localized: Friend Request
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1037
+    m_Localized: Request Sent
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1038
+    m_Localized: Not in friends
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1039
+    m_Localized: Online
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1040
+    m_Localized: In Game
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1041
+    m_Localized: In Lobby
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1042
+    m_Localized: In Match
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1043
+    m_Localized: Offline
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1044
+    m_Localized: Copied!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1045
+    m_Localized: Friend Request
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1046
+    m_Localized: Join Request
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1047
+    m_Localized: Game Invite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1048
+    m_Localized: Notification
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1049
+    m_Localized: '{0} sent you a friend request'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1050
+    m_Localized: '{0} wants to join your match'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1051
+    m_Localized: '{0} invited you to play'
+    m_Metadata:
+      m_Items: []
+  references:
+    version: 2
+    RefIds: []

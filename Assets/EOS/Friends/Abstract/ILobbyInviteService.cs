@@ -16,6 +16,7 @@ namespace EOS.Friends
         void AcceptInvite(string inviteId, Action<bool, string> onComplete = null);
         void DeclineInvite(string inviteId, Action<bool, string> onComplete = null);
         void RemoveInviteFromPlayer(string inviterPuid);
+        int PurgeExpiredInvites(TimeSpan maxAge);
         void ClearAllInvites();
     }
 }

@@ -14,7 +14,22 @@ namespace EOS.Core
     {
         private HAuthTicket _ticket = HAuthTicket.Invalid;
         private Callback<GetTicketForWebApiResponse_t> _ticketCallback;
+        private Callback<GameRichPresenceJoinRequested_t> _richPresenceJoinCallback;
         private Action<bool, string, string> _pendingTicketCallback;
+        private event Action<string> _onGameRichPresenceJoinRequested;
+
+        public event Action<string> OnGameRichPresenceJoinRequested
+        {
+            add
+            {
+                _onGameRichPresenceJoinRequested += value;
+                EnsureRichPresenceJoinCallback();
+            }
+            remove
+            {
+                _onGameRichPresenceJoinRequested -= value;
+            }
+        }
 
         public bool IsAvailable => SteamManager.Initialized;
 
@@ -84,6 +99,38 @@ namespace EOS.Core
                     SteamUser.CancelAuthTicket(_ticket);
                 }
                 _ticket = HAuthTicket.Invalid;
+            }
+        }
+
+        public bool InviteUserToGame(string steamUserId, string connectString)
+        {
+            if (!IsAvailable || string.IsNullOrEmpty(steamUserId) || string.IsNullOrEmpty(connectString))
+            {
+                return false;
+            }
+
+            if (!ulong.TryParse(steamUserId, out ulong steamIdRaw))
+            {
+                Debug.LogWarning($"[SteamService] Invalid Steam user ID: '{steamUserId}'");
+                return false;
+            }
+
+            return SteamFriends.InviteUserToGame(new CSteamID(steamIdRaw), connectString);
+        }
+
+        private void EnsureRichPresenceJoinCallback()
+        {
+            if (_richPresenceJoinCallback == null && IsAvailable)
+            {
+                _richPresenceJoinCallback = Callback<GameRichPresenceJoinRequested_t>.Create(HandleRichPresenceJoinRequested);
+            }
+        }
+
+        private void HandleRichPresenceJoinRequested(GameRichPresenceJoinRequested_t data)
+        {
+            if (!string.IsNullOrEmpty(data.m_rgchConnect))
+            {
+                _onGameRichPresenceJoinRequested?.Invoke(data.m_rgchConnect);
             }
         }
 

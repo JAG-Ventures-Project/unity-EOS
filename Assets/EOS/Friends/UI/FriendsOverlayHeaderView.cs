@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using EOS.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -96,7 +97,7 @@ namespace EOS.Friends
 
         private IEnumerator ShowCopyFeedbackRoutine()
         {
-            _copyUserCodeText.text = "Copied!";
+            _copyUserCodeText.text = EOSLocalization.Get(EOSLocKeys.Copied);
             yield return _copyFeedbackWait;
             _copyUserCodeText.text = _identity.UserCode;
             _copyFeedbackCoroutine = null;

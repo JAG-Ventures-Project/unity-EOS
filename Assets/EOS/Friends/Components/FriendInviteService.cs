@@ -23,8 +23,12 @@ namespace EOS.Friends
         private readonly Action _notifyListChanged;
         private readonly Action<FriendNotificationType, string, string> _onNotificationReceived;
 
+        public static readonly TimeSpan InviteAndRequestTimeout = TimeSpan.FromSeconds(60);
+
         private readonly Dictionary<string, FriendModel> _incomingJoinRequests = new(StringComparer.OrdinalIgnoreCase);
-        private readonly HashSet<string> _pendingOutgoingJoinRequests = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, DateTime> _incomingJoinRequestTimestamps = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, DateTime> _pendingOutgoingJoinRequests = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _expiredKeyBuffer = new();
         private readonly Queue<(string TargetPuid, FriendSignal Signal, Action<bool, string> OnComplete)> _pendingAcceptedJoins = new();
         private string _pendingJoinLobbyCode;
         private string _joiningLobbyId;
@@ -71,6 +75,38 @@ namespace EOS.Friends
             {
                 onComplete?.Invoke(false, "Already in the same lobby or game.");
                 return;
+            }
+
+            if (friend.Platform == LoginProvider.Steam &&
+                !string.IsNullOrEmpty(friend.PlatformUserId) &&
+                EOSSDKManager.SteamService.IsAvailable)
+            {
+                bool friendInGame = friend.Presence == FriendPresenceState.InGame ||
+                                    friend.Presence == FriendPresenceState.InLobby ||
+                                    friend.Presence == FriendPresenceState.InMatch;
+
+                if (TryBuildSteamInviteConnectString(out string connectString, out string connectError))
+                {
+                    bool steamSent = EOSSDKManager.SteamService.InviteUserToGame(friend.PlatformUserId, connectString);
+                    if (!friendInGame)
+                    {
+                        if (steamSent)
+                        {
+                            NotificationManager.Show("Steam game invite sent!", NotificationType.Normal);
+                            onComplete?.Invoke(true, "Steam game invite sent!");
+                        }
+                        else
+                        {
+                            onComplete?.Invoke(false, "Failed to send Steam game invite.");
+                        }
+                        return;
+                    }
+                }
+                else if (!friendInGame)
+                {
+                    onComplete?.Invoke(false, connectError);
+                    return;
+                }
             }
 
             ProductUserId puid = !string.IsNullOrEmpty(friend.ProductUserId) ? ProductUserId.FromString(friend.ProductUserId) : null;
@@ -126,23 +162,17 @@ namespace EOS.Friends
                 return;
             }
 
-            RemoveIncomingJoinRequest(targetPuid);
-
-            if (!NetworkService.Current.IsServerActive)
+            if (!TryResolveDirectHostAddress(out string hostAddress, out string error))
             {
-                NetworkService.Current.StartHost();
-            }
-
-            string myPuid = ConnectManager.Instance?.LocalProductUserIdString;
-            if (string.IsNullOrEmpty(myPuid))
-            {
-                onComplete?.Invoke(false, "Local user ProductUserId is unavailable.");
+                onComplete?.Invoke(false, error);
                 return;
             }
 
+            RemoveIncomingJoinRequest(targetPuid);
+
             FriendSignal signal = CreateInviteSignal(FriendSignalType.GameInvite, targetPuid);
             signal.presenceState = (int)FriendPresenceState.InMatch;
-            signal.hostAddress = myPuid;
+            signal.hostAddress = hostAddress;
 
             _signalChannel?.Send(targetPuid, signal);
             NotificationManager.Show("Game invite sent!", NotificationType.Normal);
@@ -162,7 +192,20 @@ namespace EOS.Friends
         }
 
         public bool IsPendingJoinRequestTarget(string puid)
-            => !string.IsNullOrEmpty(puid) && _pendingOutgoingJoinRequests.Contains(puid);
+        {
+            if (string.IsNullOrEmpty(puid) || !_pendingOutgoingJoinRequests.TryGetValue(puid, out DateTime sentAt))
+            {
+                return false;
+            }
+
+            if (DateTime.UtcNow - sentAt >= InviteAndRequestTimeout)
+            {
+                _pendingOutgoingJoinRequests.Remove(puid);
+                return false;
+            }
+
+            return true;
+        }
 
         public bool IsJoiningLobby(string lobbyId)
             => !string.IsNullOrEmpty(lobbyId) && string.Equals(_joiningLobbyId, lobbyId, StringComparison.Ordinal);
@@ -218,7 +261,7 @@ namespace EOS.Friends
                 return;
             }
 
-            _pendingOutgoingJoinRequests.Add(targetPuid);
+            _pendingOutgoingJoinRequests[targetPuid] = DateTime.UtcNow;
 
             FriendSignal signal = CreateInviteSignal(FriendSignalType.JoinRequest, targetPuid);
             _signalChannel?.Send(targetPuid, signal);
@@ -227,21 +270,24 @@ namespace EOS.Friends
 
         public void AcceptJoinRequest(string productUserId, Action<bool, string> onComplete = null)
         {
-            _incomingJoinRequests.Remove(productUserId);
-
             bool useLobby = _getUseLobbySystem();
             ILobby activeLobby = _getActiveLobby();
 
             if (!useLobby)
             {
-                if (!NetworkService.Current.IsServerActive)
+                if (!TryResolveDirectHostAddress(out string hostAddress, out string error))
                 {
-                    NetworkService.Current.StartHost();
+                    onComplete?.Invoke(false, error);
+                    return;
                 }
+
+                _incomingJoinRequests.Remove(productUserId);
+                _incomingJoinRequestTimestamps.Remove(productUserId);
+                _pendingOutgoingJoinRequests.Clear();
 
                 FriendSignal directSignal = CreateInviteSignal(FriendSignalType.JoinRequestAccepted, productUserId);
                 directSignal.presenceState = (int)FriendPresenceState.InMatch;
-                directSignal.hostAddress = ConnectManager.Instance?.LocalProductUserIdString;
+                directSignal.hostAddress = hostAddress;
 
                 _signalChannel?.Send(productUserId, directSignal);
                 _notifyListChanged.Invoke();
@@ -249,10 +295,16 @@ namespace EOS.Friends
                 return;
             }
 
+            _incomingJoinRequests.Remove(productUserId);
+            _incomingJoinRequestTimestamps.Remove(productUserId);
+            _pendingOutgoingJoinRequests.Clear();
+
             FriendSignal signal = CreateInviteSignal(FriendSignalType.JoinRequestAccepted, productUserId);
             signal.presenceState = (int)_presenceService.GetLocalPresenceState(useLobby, activeLobby);
             signal.lobbyId = activeLobby?.CurrentLobbyId;
-            signal.hostAddress = activeLobby?.CurrentHostAddress ?? ConnectManager.Instance?.LocalProductUserIdString;
+            signal.hostAddress = activeLobby?.CurrentHostAddress
+                ?? NetworkService.Current.CurrentHostAddress
+                ?? ConnectManager.Instance?.LocalProductUserIdString;
             signal.joinCode = activeLobby?.CurrentJoinCode;
 
             ProductUserId targetPuidObj = ProductUserId.FromString(productUserId);
@@ -288,6 +340,7 @@ namespace EOS.Friends
         public void DeclineJoinRequest(string productUserId, Action<bool, string> onComplete = null)
         {
             _incomingJoinRequests.Remove(productUserId);
+            _incomingJoinRequestTimestamps.Remove(productUserId);
 
             FriendSignal signal = CreateInviteSignal(FriendSignalType.JoinRequestDeclined, productUserId);
             _signalChannel?.Send(productUserId, signal);
@@ -370,8 +423,85 @@ namespace EOS.Friends
         {
             if (!string.IsNullOrEmpty(senderPuid) && _incomingJoinRequests.Remove(senderPuid))
             {
+                _incomingJoinRequestTimestamps.Remove(senderPuid);
                 _notifyListChanged.Invoke();
             }
+        }
+
+        public void ClearPendingMatchInvitesAndRequests()
+        {
+            bool changed = _incomingJoinRequests.Count > 0;
+            _incomingJoinRequests.Clear();
+            _incomingJoinRequestTimestamps.Clear();
+            _pendingOutgoingJoinRequests.Clear();
+
+            ILobbyInviteService inviteService = _getLobbyInviteService();
+            if (inviteService != null && inviteService.PendingInvites.Count > 0)
+            {
+                inviteService.ClearAllInvites();
+                changed = true;
+            }
+
+            if (changed)
+            {
+                _notifyListChanged.Invoke();
+            }
+        }
+
+        public bool PurgeExpired()
+        {
+            DateTime now = DateTime.UtcNow;
+            bool changed = false;
+
+            if (_incomingJoinRequestTimestamps.Count > 0)
+            {
+                _expiredKeyBuffer.Clear();
+                foreach (var kvp in _incomingJoinRequestTimestamps)
+                {
+                    if (now - kvp.Value >= InviteAndRequestTimeout)
+                    {
+                        _expiredKeyBuffer.Add(kvp.Key);
+                    }
+                }
+
+                for (int i = 0; i < _expiredKeyBuffer.Count; i++)
+                {
+                    string key = _expiredKeyBuffer[i];
+                    _incomingJoinRequestTimestamps.Remove(key);
+                    _incomingJoinRequests.Remove(key);
+                    changed = true;
+                }
+            }
+
+            if (_pendingOutgoingJoinRequests.Count > 0)
+            {
+                _expiredKeyBuffer.Clear();
+                foreach (var kvp in _pendingOutgoingJoinRequests)
+                {
+                    if (now - kvp.Value >= InviteAndRequestTimeout)
+                    {
+                        _expiredKeyBuffer.Add(kvp.Key);
+                    }
+                }
+
+                for (int i = 0; i < _expiredKeyBuffer.Count; i++)
+                {
+                    _pendingOutgoingJoinRequests.Remove(_expiredKeyBuffer[i]);
+                }
+            }
+
+            ILobbyInviteService inviteService = _getLobbyInviteService();
+            if (inviteService != null && inviteService.PurgeExpiredInvites(InviteAndRequestTimeout) > 0)
+            {
+                changed = true;
+            }
+
+            if (changed)
+            {
+                _notifyListChanged.Invoke();
+            }
+
+            return changed;
         }
 
         public void HandleInviteSignal(string senderPuid, FriendSignal signal)
@@ -391,6 +521,7 @@ namespace EOS.Friends
                         Presence = FriendPresenceState.Online,
                         IsJoinRequest = true
                     };
+                    _incomingJoinRequestTimestamps[senderPuid] = DateTime.UtcNow;
                     _notifyListChanged.Invoke();
                     _onNotificationReceived?.Invoke(FriendNotificationType.JoinRequest, senderPuid, requesterName);
                     break;
@@ -421,6 +552,7 @@ namespace EOS.Friends
         public void Clear()
         {
             _incomingJoinRequests.Clear();
+            _incomingJoinRequestTimestamps.Clear();
             _pendingOutgoingJoinRequests.Clear();
             _pendingAcceptedJoins.Clear();
             _pendingJoinLobbyCode = null;
@@ -439,12 +571,21 @@ namespace EOS.Friends
             bool useLobby = _getUseLobbySystem();
             ILobby activeLobby = _getActiveLobby();
 
+            // Do not pull the player out of an active match if a stale join request is accepted late
+            if (NetworkService.Current.IsServerActive || NetworkService.Current.IsClientConnected ||
+                (activeLobby != null && activeLobby.HasGameStarted))
+            {
+                return;
+            }
+
             if (useLobby && activeLobby != null && activeLobby.IsInLobby &&
                 !string.IsNullOrEmpty(signal.lobbyId) &&
                 string.Equals(activeLobby.CurrentLobbyId, signal.lobbyId, StringComparison.Ordinal))
             {
                 return;
             }
+
+            ClearPendingMatchInvitesAndRequests();
 
             NotificationManager.Show($"{signal.senderName} accepted your join request! Joining...", NotificationType.Normal);
 
@@ -517,6 +658,76 @@ namespace EOS.Friends
 
             (_getLobbyInviteService() as DirectP2PInviteManager)?.RegisterDirectInvite(directInvite);
             _notifyListChanged.Invoke();
+        }
+
+        private bool TryBuildSteamInviteConnectString(out string connectString, out string error)
+        {
+            if (_getUseLobbySystem())
+            {
+                ILobby activeLobby = _getActiveLobby();
+                if (activeLobby == null || !activeLobby.IsInLobby)
+                {
+                    connectString = null;
+                    error = "You must be in a lobby to send a Steam invite.";
+                    return false;
+                }
+
+                string codeOrId = !string.IsNullOrEmpty(activeLobby.CurrentJoinCode)
+                    ? activeLobby.CurrentJoinCode
+                    : activeLobby.CurrentLobbyId;
+
+                if (string.IsNullOrEmpty(codeOrId))
+                {
+                    connectString = null;
+                    error = "Lobby join code is unavailable.";
+                    return false;
+                }
+
+                connectString = SteamInviteJoinHandler.BuildLobbyConnectString(codeOrId);
+                error = null;
+                return true;
+            }
+
+            if (!TryResolveDirectHostAddress(out string hostAddress, out error))
+            {
+                connectString = null;
+                return false;
+            }
+
+            connectString = SteamInviteJoinHandler.BuildDirectHostConnectString(hostAddress);
+            error = null;
+            return true;
+        }
+
+        private static bool TryResolveDirectHostAddress(out string hostAddress, out string error)
+        {
+            INetworkSessionService network = NetworkService.Current;
+
+            if (!network.IsServerActive && !network.IsClientConnected && !network.IsClientActive)
+            {
+                network.StartHost();
+                if (!network.IsServerActive)
+                {
+                    hostAddress = null;
+                    error = "Failed to start host session.";
+                    return false;
+                }
+            }
+
+            hostAddress = network.IsServerActive
+                ? ConnectManager.Instance?.LocalProductUserIdString
+                : network.CurrentHostAddress;
+
+            if (string.IsNullOrEmpty(hostAddress))
+            {
+                error = network.IsServerActive
+                    ? "Local user ProductUserId is unavailable."
+                    : "Host address is unavailable.";
+                return false;
+            }
+
+            error = null;
+            return true;
         }
 
         private static FriendSignal CreateInviteSignal(FriendSignalType type, string targetPuid)

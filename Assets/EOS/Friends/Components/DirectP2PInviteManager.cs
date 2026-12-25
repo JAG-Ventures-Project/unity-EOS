@@ -43,12 +43,6 @@ namespace EOS.Friends
                 return;
             }
 
-            // Ensure game host is active before dispatching invite
-            if (!NetworkService.Current.IsServerActive)
-            {
-                NetworkService.Current.StartHost();
-            }
-
             FriendsManager.Instance.SendDirectGameInvite(targetUserId.ToString(), onComplete);
         }
 
@@ -75,6 +69,9 @@ namespace EOS.Friends
             {
                 FriendsManager.Instance.SendDirectInviteAccepted(invite.InviterUserId.ToString());
             }
+
+            ClearAllInvites();
+            FriendsManager.Instance.ClearPendingMatchInvitesAndRequests();
 
             NetworkService.Current.StartClient(invite.HostAddress);
             onComplete?.Invoke(true, null);
@@ -129,10 +126,10 @@ namespace EOS.Friends
                 }
             }
 
-                if (_invitesById.TryGetValue(invite.InviteId, out LobbyInviteModel previousById))
-                {
-                    RemoveInviteInternal(previousById);
-                }
+            if (_invitesById.TryGetValue(invite.InviteId, out LobbyInviteModel previousById))
+            {
+                RemoveInviteInternal(previousById);
+            }
 
             _pendingInvites.Add(invite);
             _invitesById[invite.InviteId] = invite;
@@ -142,6 +139,27 @@ namespace EOS.Friends
             }
 
             OnInviteReceived?.Invoke(invite);
+        }
+
+        public int PurgeExpiredInvites(TimeSpan maxAge)
+        {
+            if (_pendingInvites.Count == 0) return 0;
+
+            DateTime now = DateTime.UtcNow;
+            int removed = 0;
+
+            for (int i = _pendingInvites.Count - 1; i >= 0; i--)
+            {
+                LobbyInviteModel invite = _pendingInvites[i];
+                if (now - invite.ReceivedAt >= maxAge)
+                {
+                    RemoveInviteInternal(invite);
+                    OnInviteRemoved?.Invoke(invite.InviteId);
+                    removed++;
+                }
+            }
+
+            return removed;
         }
 
         public void ClearAllInvites()
@@ -158,10 +176,10 @@ namespace EOS.Friends
 
         private void RemoveInviteInternal(LobbyInviteModel invite)
         {
-                _invitesById.Remove(invite.InviteId);
+            _invitesById.Remove(invite.InviteId);
             if (invite.InviterUserId != null)
             {
-                    string inviterPuid = invite.InviterUserId.ToString();
+                string inviterPuid = invite.InviterUserId.ToString();
                 if (_invitesByInviter.TryGetValue(inviterPuid, out LobbyInviteModel current) && current == invite)
                 {
                     _invitesByInviter.Remove(inviterPuid);

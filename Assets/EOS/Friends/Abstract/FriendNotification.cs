@@ -1,3 +1,4 @@
+using EOS.Core;
 using UnityEngine;
 
 namespace EOS.Friends
@@ -22,7 +23,7 @@ namespace EOS.Friends
         public FriendNotification(FriendNotificationType type, string senderName, Texture2D avatarTexture = null)
         {
             Type = type;
-            SenderName = string.IsNullOrWhiteSpace(senderName) ? "Player" : senderName;
+            SenderName = string.IsNullOrWhiteSpace(senderName) ? EOSLocalization.Get(EOSLocKeys.PlayerFallbackName) : senderName;
             AvatarTexture = avatarTexture;
         }
 
@@ -30,10 +31,10 @@ namespace EOS.Friends
         {
             return Type switch
             {
-                FriendNotificationType.FriendRequest => "Friend Request",
-                FriendNotificationType.JoinRequest => "Join Request",
-                FriendNotificationType.LobbyInvite => "Game Invite",
-                _ => "Notification"
+                FriendNotificationType.FriendRequest => EOSLocalization.Get(EOSLocKeys.NotifTitleFriendRequest),
+                FriendNotificationType.JoinRequest => EOSLocalization.Get(EOSLocKeys.NotifTitleJoinRequest),
+                FriendNotificationType.LobbyInvite => EOSLocalization.Get(EOSLocKeys.NotifTitleGameInvite),
+                _ => EOSLocalization.Get(EOSLocKeys.NotifTitleDefault)
             };
         }
 
@@ -41,9 +42,9 @@ namespace EOS.Friends
         {
             return Type switch
             {
-                FriendNotificationType.FriendRequest => $"{SenderName} sent you a friend request",
-                FriendNotificationType.JoinRequest => $"{SenderName} wants to join your match",
-                FriendNotificationType.LobbyInvite => $"{SenderName} invited you to play",
+                FriendNotificationType.FriendRequest => EOSLocalization.Format(EOSLocKeys.NotifMsgFriendRequest, SenderName),
+                FriendNotificationType.JoinRequest => EOSLocalization.Format(EOSLocKeys.NotifMsgJoinRequest, SenderName),
+                FriendNotificationType.LobbyInvite => EOSLocalization.Format(EOSLocKeys.NotifMsgGameInvite, SenderName),
                 _ => SenderName
             };
         }

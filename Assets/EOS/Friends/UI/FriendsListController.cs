@@ -98,7 +98,7 @@ namespace EOS.Friends
             for (int i = 0; i < _views.Count; i++)
             {
                 FriendCardUI view = _views[i];
-                if (view.gameObject.activeSelf &&
+                if (view != null && view.gameObject.activeSelf && view.Model != null &&
                     string.Equals(view.Model.PlatformUserId, platformUserId, StringComparison.OrdinalIgnoreCase))
                 {
                     view.UpdateAvatarDisplay(avatar);

@@ -1,4 +1,5 @@
 using EOS.Auth;
+using EOS.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -203,6 +204,7 @@ namespace EOS.Friends
         {
             if (Instance != this) return;
             SubscribeServices();
+            EOSLocalization.OnLanguageChanged += RefreshBadgeAndVisibleList;
         }
 
         private void OnRectTransformDimensionsChange()
@@ -241,6 +243,7 @@ namespace EOS.Friends
         {
             if (Instance != this) return;
 
+            EOSLocalization.OnLanguageChanged -= RefreshBadgeAndVisibleList;
             UnsubscribeServices();
             _friendsListView.ClearSelection();
         }

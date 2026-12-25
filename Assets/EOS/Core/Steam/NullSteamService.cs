@@ -28,6 +28,14 @@ namespace EOS.Core
             // No-op
         }
 
+        public bool InviteUserToGame(string steamUserId, string connectString) => false;
+
+        public event Action<string> OnGameRichPresenceJoinRequested
+        {
+            add { }
+            remove { }
+        }
+
         public IPlatformFriendsProvider CreateFriendsProvider() => null;
     }
 }

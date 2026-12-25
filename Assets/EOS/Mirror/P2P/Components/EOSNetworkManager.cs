@@ -33,6 +33,15 @@ namespace EOS.P2P
         bool INetworkSessionService.IsServerActive => NetworkServer.active;
         bool INetworkSessionService.IsClientConnected => NetworkClient.isConnected;
         bool INetworkSessionService.IsClientActive => NetworkClient.active;
+        string INetworkSessionService.CurrentHostAddress
+        {
+            get
+            {
+                if (NetworkServer.active) return ConnectManager.Instance?.LocalProductUserIdString;
+                if (NetworkClient.isConnected || NetworkClient.active) return networkAddress;
+                return null;
+            }
+        }
         bool INetworkSessionService.AutoRejoinMatch => autoRejoinMatch;
         int INetworkSessionService.MaxConnections
         {
@@ -493,6 +502,7 @@ namespace EOS.P2P
         bool INetworkSessionService.IsServerActive => false;
         bool INetworkSessionService.IsClientConnected => false;
         bool INetworkSessionService.IsClientActive => false;
+        string INetworkSessionService.CurrentHostAddress => null;
         bool INetworkSessionService.AutoRejoinMatch => false;
         int INetworkSessionService.MaxConnections { get; set; }
         void INetworkSessionService.StartHost(string targetScene) => StartEosHost(targetScene);

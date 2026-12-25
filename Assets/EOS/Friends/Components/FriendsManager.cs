@@ -26,6 +26,7 @@ namespace EOS.Friends
         private readonly PlayerLookupService _lookupService;
         private readonly FriendRelationshipService _relationshipService;
         private readonly FriendInviteService _inviteHandler;
+        private readonly SteamInviteJoinHandler _steamInviteJoinHandler;
 
         private ILobbyInviteService _inviteService;
         private ILobby _lobby;
@@ -138,6 +139,7 @@ namespace EOS.Friends
                 () => _inviteService,
                 RebuildAndNotify,
                 RaiseNotification);
+            _steamInviteJoinHandler = new SteamInviteJoinHandler(() => UseLobbySystem, () => ActiveLobby);
 
             _inviteService.OnInviteReceived += HandleInviteReceived;
 
@@ -203,6 +205,9 @@ namespace EOS.Friends
             {
                 SubscribeLobbyEvents(ActiveLobby);
             }
+
+            _steamInviteJoinHandler.Initialize();
+            _steamInviteJoinHandler.TryProcessPendingJoin();
 
             OnInitialized?.Invoke();
         }
@@ -322,20 +327,8 @@ namespace EOS.Friends
                 if (_friendsStore.IsBlocked(pf.PlatformUserId)) continue;
                 if (!string.IsNullOrEmpty(pf.ProductUserId) && _friendsStore.IsBlocked(pf.ProductUserId)) continue;
 
-                string puid = pf.ProductUserId;
-                for (int c = 0; c < crossPlayEntries.Count; c++)
-                {
-                    if (string.Equals(crossPlayEntries[c].displayName, pf.DisplayName, StringComparison.OrdinalIgnoreCase) &&
-                        !string.IsNullOrEmpty(crossPlayEntries[c].productUserId))
-                    {
-                        puid = crossPlayEntries[c].productUserId;
-                        pf.ProductUserId = puid;
-                        break;
-                    }
-                }
-
                 FriendPresenceState presence = _presenceService.ResolveFriendPresence(
-                    puid, pf.PlatformUserId, pf.DisplayName, pf.Presence,
+                    pf.ProductUserId, pf.PlatformUserId, pf.DisplayName, pf.Presence,
                     inLobby, gameStarted, lobbyMemberPuids, lobbyMemberNames);
 
                 var model = new FriendModel
@@ -353,7 +346,6 @@ namespace EOS.Friends
 
                 _addedKeys.Add(pf.PlatformUserId);
                 if (!string.IsNullOrEmpty(pf.ProductUserId)) _addedKeys.Add(pf.ProductUserId);
-                if (!string.IsNullOrWhiteSpace(pf.DisplayName)) _addedKeys.Add(pf.DisplayName.ToLowerInvariant());
             }
 
             // 3. Cloud Cross-Play Friends
@@ -363,36 +355,10 @@ namespace EOS.Friends
                 if (string.IsNullOrEmpty(cf.productUserId)) continue;
                 if (_friendsStore.IsBlocked(cf.productUserId)) continue;
 
-                bool alreadyAdded = _addedKeys.Contains(cf.productUserId);
-                if (!alreadyAdded && !string.IsNullOrWhiteSpace(cf.displayName) && _addedKeys.Contains(cf.displayName.ToLowerInvariant()))
-                {
-                    alreadyAdded = true;
-                    for (int a = 0; a < _allFriends.Count; a++)
-                    {
-                        if (string.Equals(_allFriends[a].DisplayName, cf.displayName, StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (string.IsNullOrEmpty(_allFriends[a].ProductUserId))
-                            {
-                                _allFriends[a].ProductUserId = cf.productUserId;
-                            }
-                            break;
-                        }
-                    }
-                }
-                if (alreadyAdded) continue;
-
-                FriendPresenceState nativeFallback = FriendPresenceState.Offline;
-                for (int p = 0; p < _cachedPlatformFriends.Count; p++)
-                {
-                    if (string.Equals(_cachedPlatformFriends[p].DisplayName, cf.displayName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        nativeFallback = _cachedPlatformFriends[p].Presence;
-                        break;
-                    }
-                }
+                if (_addedKeys.Contains(cf.productUserId)) continue;
 
                 FriendPresenceState presence = _presenceService.ResolveFriendPresence(
-                    cf.productUserId, null, cf.displayName, nativeFallback,
+                    cf.productUserId, null, cf.displayName, FriendPresenceState.Offline,
                     inLobby, gameStarted, lobbyMemberPuids, lobbyMemberNames);
 
                 var model = new FriendModel
@@ -408,7 +374,6 @@ namespace EOS.Friends
                 _allFriends.Add(model);
 
                 _addedKeys.Add(cf.productUserId);
-                if (!string.IsNullOrWhiteSpace(cf.displayName)) _addedKeys.Add(cf.displayName.ToLowerInvariant());
             }
 
             // 4. Sort All Friends: In-match / In-lobby / Online presence on top, then alphabetical
@@ -644,13 +609,14 @@ namespace EOS.Friends
 
         private void HandleLobbyCreatedEvent(string _) => NotifyLocalLobbyPresenceChanged();
 
+        private float _invitePurgeTimer;
+
+        public void ClearPendingMatchInvitesAndRequests()
+            => _inviteHandler.ClearPendingMatchInvitesAndRequests();
+
         private void HandleLobbyPresenceEvent(string hostAddress)
         {
-            if (!string.IsNullOrEmpty(hostAddress))
-            {
-                _inviteHandler.RemoveIncomingJoinRequest(hostAddress);
-                _inviteService.RemoveInviteFromPlayer(hostAddress);
-            }
+            _inviteHandler.ClearPendingMatchInvitesAndRequests();
             NotifyLocalLobbyPresenceChanged();
         }
 
@@ -752,6 +718,13 @@ namespace EOS.Friends
             {
                 RebuildAndNotify();
             }
+
+            _invitePurgeTimer += Time.deltaTime;
+            if (_invitePurgeTimer >= 1f)
+            {
+                _invitePurgeTimer = 0f;
+                _inviteHandler.PurgeExpired();
+            }
         }
 
         private string ResolveCrossPlayDisplayName(string puid)
@@ -848,6 +821,7 @@ namespace EOS.Friends
 
         public void Shutdown()
         {
+            _steamInviteJoinHandler?.Dispose();
             ConnectManager.OnLoginSuccess -= HandleConnectLoginSuccess;
             SessionAuthCoordinator.OnBeforeLogout -= HandleBeforeLogout;
             SessionAuthCoordinator.OnLoggedOut -= HandleLoggedOut;
