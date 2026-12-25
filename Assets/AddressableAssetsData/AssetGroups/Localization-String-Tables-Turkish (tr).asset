@@ -14,8 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
   m_GroupName: Localization-String-Tables-Turkish (tr)
   m_GUID: 5003e2fd57dd0494e89cabf6121e2d5a
-  m_SerializeEntries: []
+  m_SerializeEntries:
+  - m_GUID: 6271e79086f281e4d9c6877654c43969
+    m_Address: EOS_tr
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-tr
+    FlaggedDuringContentUpdateRestriction: 0
   m_ReadOnly: 1
   m_Settings: {fileID: 11400000, guid: 786547edf25799f47b37577201b15254, type: 2}
   m_SchemaSet:
-    m_Schemas: []
+    m_Schemas:
+    - {fileID: 11400000, guid: 5ccbc35954ca461459039bd09223e8c0, type: 2}
+    - {fileID: 11400000, guid: be56fc0f2ea36e54b96d616f6d136aad, type: 2}
+    - {fileID: 11400000, guid: 563536bd3a70ea642acd5d3c54feb183, type: 2}

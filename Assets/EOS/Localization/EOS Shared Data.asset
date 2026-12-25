@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: EOS Shared Data
   m_EditorClassIdentifier: Unity.Localization::UnityEngine.Localization.Tables.SharedTableData
   m_TableCollectionName: EOS
-  m_TableCollectionNameGuidString: 00000000000000000000000000000000
+  m_TableCollectionNameGuidString: 988d66aa44f63b94f9d7d6389830f916
   m_Entries:
   - m_Id: 1001
     m_Key: eos.friends.param_null

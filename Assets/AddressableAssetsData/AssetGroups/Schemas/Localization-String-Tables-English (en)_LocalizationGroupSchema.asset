@@ -12,4 +12,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c2a6cbe3350d4236a61c288cd10ec63e, type: 3}
   m_Name: Localization-String-Tables-English (en)_LocalizationGroupSchema
   m_EditorClassIdentifier: Unity.Localization.Editor::UnityEditor.Localization.Addressables.LocalizationGroupSchema
-  m_Group: {fileID: 0}
+  m_Group: {fileID: 11400000, guid: 460f337404640024898f0cb185984ebc, type: 2}
