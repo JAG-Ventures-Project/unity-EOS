@@ -61,6 +61,19 @@ namespace EpicTransport
         private readonly List<PacketKey> _keysToRemoveBuffer = new List<PacketKey>();
         private readonly byte[] _receiveBuffer = new byte[P2PInterface.MAX_PACKET_SIZE];
         private readonly ArraySegment<byte> _receiveSegment;
+        private P2PInterface _p2pInterface;
+
+        // Scratch SocketId used ONLY as the SDK's out-parameter. Its internal byte[] buffers are
+        // overwritten on every ReceivePacket call, so it must NEVER be handed out to callers
+        // (SocketId is a struct, copies share the same arrays -> clients would overwrite each other).
+        private SocketId _receiveScratchSocketId;
+        // Immutable per-socket-name SocketIds handed to callers (each owns its own byte[]s).
+        private readonly Dictionary<string, SocketId> _socketIdCache = new Dictionary<string, SocketId>();
+        private const int MaxCachedSocketIds = 128;
+        private ReceivePacketOptions _receiveOptions = new ReceivePacketOptions
+        {
+            MaxDataSizeBytes = P2PInterface.MAX_PACKET_SIZE
+        };
 
         protected Common(EosTransport transport)
         {
@@ -159,6 +172,8 @@ namespace EpicTransport
                 }
             }
 
+            _p2pInterface = null;
+            _socketIdCache.Clear();
             incomingPackets.Clear();
             transport.ResetIgnoreMessagesAtStartUpTimer();
         }
@@ -264,7 +279,7 @@ namespace EpicTransport
             }
         }
 
-        protected void Send(ProductUserId host, SocketId socketId, byte[] msgBuffer, byte channel)
+        protected void Send(ProductUserId host, SocketId socketId, ArraySegment<byte> msgBuffer, byte channel)
         {
             var p2p = EOSSDKComponent.GetP2PInterface();
             if (p2p == null || host == null || !host.IsValid() || string.IsNullOrEmpty(socketId.SocketName)) return;
@@ -276,7 +291,7 @@ namespace EpicTransport
             {
                 AllowDelayedDelivery = isReliable,
                 Channel = channel,
-                Data = new ArraySegment<byte>(msgBuffer),
+                Data = msgBuffer,
                 LocalUserId = EOSSDKComponent.LocalUserProductId,
                 Reliability = reliability,
                 RemoteUserId = host,
@@ -293,7 +308,7 @@ namespace EpicTransport
 
         private bool Receive(out ProductUserId clientProductUserId, out SocketId socketId, out int bytesWritten, byte channel)
         {
-            var p2p = EOSSDKComponent.GetP2PInterface();
+            var p2p = _p2pInterface ?? (_p2pInterface = EOSSDKComponent.GetP2PInterface());
             if (p2p == null)
             {
                 clientProductUserId = null;
@@ -302,21 +317,33 @@ namespace EpicTransport
                 return false;
             }
 
-            var receiveOptions = new ReceivePacketOptions
-            {
-                LocalUserId = EOSSDKComponent.LocalUserProductId,
-                MaxDataSizeBytes = P2PInterface.MAX_PACKET_SIZE,
-                RequestedChannel = channel
-            };
+            _receiveOptions.LocalUserId = EOSSDKComponent.LocalUserProductId;
+            _receiveOptions.RequestedChannel = channel;
             clientProductUserId = null;
-            socketId = default;
-            Result result = p2p.ReceivePacket(ref receiveOptions, ref clientProductUserId, ref socketId, out byte outChannel, _receiveSegment, out uint outBytesWritten);
+            Result result = p2p.ReceivePacket(ref _receiveOptions, ref clientProductUserId, ref _receiveScratchSocketId, out byte outChannel, _receiveSegment, out uint outBytesWritten);
 
             if (result == Result.Success)
             {
+                // Never expose the scratch struct: resolve to a stable per-name SocketId instead.
+                string name = _receiveScratchSocketId.SocketName;
+                if (string.IsNullOrEmpty(name))
+                {
+                    socketId = default;
+                }
+                else
+                {
+                    if (!_socketIdCache.TryGetValue(name, out socketId))
+                    {
+                        if (_socketIdCache.Count >= MaxCachedSocketIds) _socketIdCache.Clear();
+                        socketId = new SocketId { SocketName = name };
+                        _socketIdCache[name] = socketId;
+                    }
+                }
                 bytesWritten = (int)outBytesWritten;
                 return true;
             }
+
+            socketId = default;
 
             if (result != Result.NotFound)
             {
@@ -513,15 +540,19 @@ namespace EpicTransport
                         }
                 ;
 
-                        Packet packet = new Packet();
-                        packet.FromBytes(_receiveBuffer, bytesRead);
-
-                        // Fast-path: single unfragmented packet (avoids queue allocation & reassembly overhead)
-                        if (packet.fragment == 0 && !packet.moreFragments)
+                        // Fast-path: single unfragmented packet. Header is read in place and the payload is
+                        // handed over as a segment of _receiveBuffer (zero allocation). The segment is ONLY valid
+                        // during the OnReceiveData call (consumers must copy; Mirror's Unbatcher and the
+                        // NetworkSimulator both do). _receiveBuffer is overwritten by the next Receive().
+                        if (BitConverter.ToInt32(_receiveBuffer, 4) == 0 && _receiveBuffer[8] != 1)
                         {
-                            OnReceiveData(packet.data, clientUserID, chNum);
+                            OnReceiveData(new ArraySegment<byte>(_receiveBuffer, Packet.headerSize, bytesRead - Packet.headerSize), clientUserID, chNum);
                             continue;
                         }
+
+                        // Fragmented packets must be copied: they are stored until reassembly completes.
+                        Packet packet = new Packet();
+                        packet.FromBytes(_receiveBuffer, bytesRead);
 
                         if (!incomingPackets.TryGetValue(incomingPacketKey, out List<FragmentBuffer> packetGroups))
                         {
@@ -612,7 +643,7 @@ namespace EpicTransport
                                 dataIndex += group.Packets[packetIdx].data.Length;
                             }
 
-                            OnReceiveData(data, keyValuePair.Key.productUserId, keyValuePair.Key.channel);
+                            OnReceiveData(new ArraySegment<byte>(data), keyValuePair.Key.productUserId, keyValuePair.Key.channel);
                             _completedOrExpiredBuffers.Add(group);
                         }
                         else if (isUnreliable && (now - group.CreatedTime) >= FragmentTimeoutSeconds)
@@ -636,7 +667,8 @@ namespace EpicTransport
         }
 
         protected abstract void OnReceiveInternalData(InternalMessages type, ProductUserId clientUserID, SocketId socketId);
-        protected abstract void OnReceiveData(byte[] data, ProductUserId clientUserID, int channel);
+        // 'data' may point into a shared buffer and is only valid for the duration of the call.
+        protected abstract void OnReceiveData(ArraySegment<byte> data, ProductUserId clientUserID, int channel);
         protected abstract void OnConnectionFailed(ProductUserId remoteId);
     }
 }

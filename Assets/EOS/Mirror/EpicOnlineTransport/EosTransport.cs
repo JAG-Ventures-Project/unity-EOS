@@ -337,12 +337,25 @@ namespace EpicTransport
             }
         }
 
+        // Reused for every outgoing packet. Safe because EOS SendPacket copies the data synchronously
+        // and all Send calls happen on the main thread.
+        private readonly byte[] _sendBuffer = new byte[P2PInterface.MAX_PACKET_SIZE];
+
         private void Send(int channelId, ArraySegment<byte> segment, int connectionId = int.MinValue)
         {
-            Packet[] packets = GetPacketArray(channelId, segment);
+            int maxSingleSize = GetMaxSinglePacketSize(channelId);
 
-            for (int i = 0; i < packets.Length; i++)
+            for (int i = 0; i < segment.Count; i += maxSingleSize)
             {
+                int fragment = i / maxSingleSize;
+                int remaining = segment.Count - i;
+                bool moreFragments = remaining > maxSingleSize;
+                int chunkLength = moreFragments ? maxSingleSize : remaining;
+
+                Packet.WriteHeader(_sendBuffer, packetId, fragment, moreFragments);
+                Buffer.BlockCopy(segment.Array, segment.Offset + i, _sendBuffer, Packet.headerSize, chunkLength);
+                var outgoing = new ArraySegment<byte>(_sendBuffer, 0, Packet.headerSize + chunkLength);
+
                 if (connectionId == int.MinValue)
                 {
                     if (client == null)
@@ -351,37 +364,15 @@ namespace EpicTransport
                         return;
                     }
 
-                    client.Send(packets[i].ToBytes(), channelId);
+                    client.Send(outgoing, channelId);
                 }
                 else if (server != null)
-                        {
-                            server.SendAll(connectionId, packets[i].ToBytes(), channelId);
-                        }
+                {
+                    server.SendAll(connectionId, outgoing, channelId);
+                }
             }
 
             packetId++;
-        }
-
-        private Packet[] GetPacketArray(int channelId, ArraySegment<byte> segment)
-        {
-            int maxSingleSize = GetMaxSinglePacketSize(channelId);
-            int packetCount = Mathf.CeilToInt((float)segment.Count / (float)maxSingleSize);
-            Packet[] packets = new Packet[packetCount];
-
-                for (int i = 0; i < segment.Count; i += maxSingleSize)
-                {
-                    int fragment = i / maxSingleSize;
-                    int chunkLength = (segment.Count - i) > maxSingleSize ? maxSingleSize : (segment.Count - i);
-
-                    packets[fragment] = new Packet();
-                    packets[fragment].id = packetId;
-                    packets[fragment].fragment = fragment;
-                    packets[fragment].moreFragments = (segment.Count - i) > maxSingleSize;
-                    packets[fragment].data = new byte[chunkLength];
-                    Array.Copy(segment.Array, segment.Offset + i, packets[fragment].data, 0, chunkLength);
-                }
-
-            return packets;
         }
 
         public override void Shutdown()

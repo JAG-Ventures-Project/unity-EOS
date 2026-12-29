@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace EpicTransport
 {
@@ -14,6 +14,20 @@ namespace EpicTransport
 
         // body
         public byte[] data;
+
+        // Writes the 9-byte header exactly like ToBytes() does (little-endian id, fragment, moreFragments flag).
+        public static void WriteHeader(byte[] array, int id, int fragment, bool moreFragments)
+        {
+            array[0] = (byte)id;
+            array[1] = (byte)(id >> 8);
+            array[2] = (byte)(id >> 0x10);
+            array[3] = (byte)(id >> 0x18);
+            array[4] = (byte)fragment;
+            array[5] = (byte)(fragment >> 8);
+            array[6] = (byte)(fragment >> 0x10);
+            array[7] = (byte)(fragment >> 0x18);
+            array[8] = moreFragments ? (byte)1 : (byte)0;
+        }
 
         public byte[] ToBytes()
         {

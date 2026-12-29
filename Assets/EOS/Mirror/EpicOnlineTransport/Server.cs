@@ -9,7 +9,7 @@ namespace EpicTransport
     public class Server : Common
     {
         private event Action<int> OnConnected;
-        private event Action<int, byte[], int> OnReceivedData;
+        private event Action<int, ArraySegment<byte>, int> OnReceivedData;
         private event Action<int> OnDisconnected;
         private event Action<int, Exception> OnReceivedError;
 
@@ -28,7 +28,7 @@ namespace EpicTransport
 
             s.OnConnected += (id) => transport.OnServerConnected.Invoke(id);
             s.OnDisconnected += (id) => transport.OnServerDisconnected.Invoke(id);
-            s.OnReceivedData += (id, data, channel) => transport.OnServerDataReceived.Invoke(id, new ArraySegment<byte>(data), channel);
+            s.OnReceivedData += (id, data, channel) => transport.OnServerDataReceived.Invoke(id, data, channel);
             s.OnReceivedError += (id, exception) => transport.OnServerTransportException?.Invoke(id, exception);
 
             global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Server] CreateServer | maxConnections={maxConnections}, Initialized={EOSSDKComponent.Initialized}, LocalPUID={EOSSDKComponent.LocalUserProductIdString}");
@@ -220,7 +220,7 @@ protected override void OnReceiveInternalData(InternalMessages type, ProductUser
     }
 }
 
-protected override void OnReceiveData(byte[] data, ProductUserId clientUserId, int channel)
+protected override void OnReceiveData(ArraySegment<byte> data, ProductUserId clientUserId, int channel)
 {
         if (isDisposed || ignoreAllMessages)
         {
@@ -340,7 +340,7 @@ public void Shutdown()
     Dispose();
 }
 
-public void SendAll(int connectionId, byte[] data, int channelId)
+public void SendAll(int connectionId, ArraySegment<byte> data, int channelId)
 {
     if (isDisposed) return;
 

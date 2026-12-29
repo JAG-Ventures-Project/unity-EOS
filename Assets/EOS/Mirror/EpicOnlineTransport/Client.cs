@@ -21,7 +21,7 @@ namespace EpicTransport
         public bool Connected { get; private set; }
         public bool Error { get; private set; }
 
-        private event Action<byte[], int> OnReceivedData;
+        private event Action<ArraySegment<byte>, int> OnReceivedData;
         private event Action OnConnected;
         public event Action OnDisconnected;
 
@@ -54,7 +54,7 @@ namespace EpicTransport
 
             c.OnConnected += () => transport.OnClientConnected.Invoke();
             c.OnDisconnected += () => transport.OnClientDisconnected.Invoke();
-            c.OnReceivedData += (data, channel) => transport.OnClientDataReceived.Invoke(new ArraySegment<byte>(data), channel);
+            c.OnReceivedData += (data, channel) => transport.OnClientDataReceived.Invoke(data, channel);
 
             global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][Client] CreateClient | Host={host}, Socket={c.socketId.SocketName}, Timeout={c.ConnectionTimeout.TotalSeconds:F0}s, LocalPUID={EOSSDKComponent.LocalUserProductIdString}");
             return c;
@@ -270,7 +270,7 @@ namespace EpicTransport
             OnDisconnected?.Invoke();
         }
 
-        protected override void OnReceiveData(byte[] data, ProductUserId clientUserId, int channel)
+        protected override void OnReceiveData(ArraySegment<byte> data, ProductUserId clientUserId, int channel)
         {
                 if (isDisposed || ignoreAllMessages)
                 {
@@ -369,7 +369,7 @@ namespace EpicTransport
             }
         }
 
-        public void Send(byte[] data, int channelId)
+        public void Send(ArraySegment<byte> data, int channelId)
         {
             if (isDisposed || hostProductId == null) return;
             Send(hostProductId, socketId, data, (byte)channelId);
