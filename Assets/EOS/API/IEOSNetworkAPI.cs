@@ -24,11 +24,6 @@ namespace EOS.API
         bool IsClientActive { get; }
 
         /// <summary>
-        /// Gets whether automatic match rejoin is enabled on the active network session service.
-        /// </summary>
-        bool AutoRejoinMatch { get; }
-
-        /// <summary>
         /// Gets or sets the maximum number of concurrent network connections allowed when hosting.
         /// </summary>
         int MaxConnections { get; set; }

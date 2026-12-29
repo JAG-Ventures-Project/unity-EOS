@@ -63,19 +63,8 @@ namespace EOS.Lobby
             get => _state.UseShortJoinCode;
             set => _state.UseShortJoinCode = value;
         }
-        public bool AllowAutoRejoin
-        {
-            get => _state.AllowAutoRejoin;
-            set
-            {
-                _state.AllowAutoRejoin = value;
-                if (!value && _state.IsAutoRejoining)
-                {
-                    _rejoin.CancelAutoRejoin(clearPreferences: true);
-                }
-            }
-        }
-        public bool IsAutoRejoining => _state.IsAutoRejoining;
+        public bool IsReconnecting => _state.IsReconnecting;
+        public bool HasReconnectSession => _rejoin.HasReconnectSession;
         public ProductUserId LocalProductUserId => _state.LocalProductUserId;
         public string CurrentHostAddress => _state.EffectiveHostAddress;
         public bool IsLocalReady => _attributes.IsMemberReady(_state.LocalProductUserId);
@@ -90,7 +79,7 @@ namespace EOS.Lobby
         public event Action<bool> OnReadyStatusChanged;
         public event Action OnLobbyUpdated;
         public event Action<LobbyInviteCallbackData> OnLobbyInviteReceived;
-        public event Action<bool, string> OnAutoRejoinStateChanged;
+        public event Action<bool, string> OnReconnectStateChanged;
 
         private readonly PlatformInterface _platformHandle;
         private readonly LobbyInterface _lobbyHandle;
@@ -145,8 +134,8 @@ namespace EOS.Lobby
                 CompleteOperation);
 
             _rejoin = new LobbyRejoinService(_state, _sessions, _notifications);
-            _rejoin.OnAutoRejoinStateChanged += HandleAutoRejoinStateChanged;
-            _sessions.SetOrphanMatchHandler(_rejoin.BeginAutoRejoin);
+            _rejoin.OnReconnectStateChanged += HandleReconnectStateChanged;
+            _sessions.SetOrphanMatchHandler(_rejoin.SaveReconnectSession);
 
             _notifications.SubscribeToInviteNotifications();
             EOSSDKManager.OnShutdown += Dispose;
@@ -171,7 +160,6 @@ namespace EOS.Lobby
             _boundNetworkService.OnUnexpectedClientDisconnect -= HandleNetworkDisconnect;
             _boundNetworkService.OnUnexpectedClientDisconnect += HandleNetworkDisconnect;
             _boundNetworkService.ConnectionValidator = ValidateIncomingP2PConnection;
-            AllowAutoRejoin = _boundNetworkService.AutoRejoinMatch;
             _boundNetworkService.MaxConnections = (int)CurrentMaxMembers;
         }
 
@@ -184,7 +172,7 @@ namespace EOS.Lobby
         private void HandleLobbyInviteReceived(LobbyInviteCallbackData invite) => OnLobbyInviteReceived?.Invoke(invite);
         private void HandlePlayerJoined(ProductUserId userId) => OnPlayerJoined?.Invoke(userId);
         private void HandlePlayerLeft(ProductUserId userId) => OnPlayerLeft?.Invoke(userId);
-        private void HandleAutoRejoinStateChanged(bool isRejoining, string message) => OnAutoRejoinStateChanged?.Invoke(isRejoining, message);
+        private void HandleReconnectStateChanged(bool isReconnecting, string message) => OnReconnectStateChanged?.Invoke(isReconnecting, message);
 
         // AI implementation: Server-authoritative P2P connection whitelist check when AllowJoinInProgress is false.
         private bool ValidateIncomingP2PConnection(string productUserId)
@@ -231,7 +219,7 @@ namespace EOS.Lobby
 
         private void HandleBeforeLogoutAsync(Action onComplete)
         {
-            bool preserveRejoin = _state.AllowAutoRejoin && !_state.IsLobbyOwner && (_state.HasGameStarted || _state.IsAutoRejoining);
+            bool preserveRejoin = !_state.IsLobbyOwner && (_state.HasGameStarted || _state.IsReconnecting);
             if (preserveRejoin)
             {
                 ProductUserId localPuid = _state.LocalProductUserId ?? ConnectManager.Instance?.LocalProductUserId;
@@ -245,7 +233,7 @@ namespace EOS.Lobby
                 _preservedLogoutRejoin = default;
             }
 
-            _rejoin.CancelAutoRejoin(clearPreferences: !preserveRejoin, leaveOrphanLobby: false);
+            _rejoin.CancelReconnect(clearPreferences: !preserveRejoin, leaveOrphanLobby: false);
             _pendingLogoutCallback = onComplete;
             _sessions.LeaveLobby(HandleLogoutLeaveCompleted, notifyLeft: false);
         }
@@ -271,7 +259,7 @@ namespace EOS.Lobby
 
         private void HandleUnexpectedLobbyLeft(string error)
         {
-            _rejoin.CancelAutoRejoin(clearPreferences: true);
+            _rejoin.CancelReconnect(clearPreferences: true);
             _sessions.ResetState();
             OnLobbyLeft?.Invoke();
 
@@ -292,7 +280,7 @@ namespace EOS.Lobby
 
         public void CreateLobby(uint maxMembers, Action<bool, string> onComplete = null)
         {
-            if (_state.IsAutoRejoining) _rejoin.CancelAutoRejoin(clearPreferences: true);
+            if (_state.IsReconnecting) _rejoin.CancelReconnect(clearPreferences: true);
             _sessions.CreateLobby(maxMembers, onComplete);
         }
 
@@ -301,13 +289,13 @@ namespace EOS.Lobby
 
         public void JoinLobbyByCode(string joinCode, Action<bool, string> onComplete = null)
         {
-            if (_state.IsAutoRejoining) _rejoin.CancelAutoRejoin(clearPreferences: true);
+            if (_state.IsReconnecting) _rejoin.CancelReconnect(clearPreferences: true);
             _sessions.JoinLobbyByCode(joinCode, onComplete);
         }
 
         public void JoinLobbyByInvite(string inviteId, Action<bool, string> onComplete = null)
         {
-            if (_state.IsAutoRejoining) _rejoin.CancelAutoRejoin(clearPreferences: true);
+            if (_state.IsReconnecting) _rejoin.CancelReconnect(clearPreferences: true);
             _sessions.JoinLobbyByInvite(inviteId, onComplete);
         }
 
@@ -319,16 +307,25 @@ namespace EOS.Lobby
 
         public void LeaveLobby(Action<bool> onComplete = null)
         {
-            _rejoin.CancelAutoRejoin(clearPreferences: true, leaveOrphanLobby: false);
+            if (_state.IsInLobby && !_state.IsLobbyOwner)
+            {
+                _state.SetLastSession(_state.CurrentLobbyId, _state.CurrentHostAddress, _state.CurrentJoinCode);
+            }
+            _rejoin.CancelReconnect(clearPreferences: true, leaveOrphanLobby: false);
             _sessions.LeaveLobby(onComplete);
         }
 
         public bool IsRejoinAllowed(string productUserId)
             => _state.IsRejoinAllowed(productUserId);
 
-        public void CancelAutoRejoin()
+        public void CancelReconnect()
         {
-            _rejoin.CancelAutoRejoin(clearPreferences: true);
+            _rejoin.CancelReconnect(clearPreferences: true);
+        }
+
+        public void TryReconnectToLastSession(Action<bool, string> onComplete = null)
+        {
+            _rejoin.TryReconnectToLastSession(onComplete);
         }
 
         public void KickMember(ProductUserId targetUserId, Action<bool, string> onComplete = null)
@@ -400,7 +397,7 @@ namespace EOS.Lobby
                 SessionAuthCoordinator.BeforeLogoutAsync = null;
             }
             NetworkService.OnCurrentChanged -= BindNetworkService;
-            _rejoin.OnAutoRejoinStateChanged -= HandleAutoRejoinStateChanged;
+            _rejoin.OnReconnectStateChanged -= HandleReconnectStateChanged;
             _rejoin.Dispose();
 
             if (_boundNetworkService != null)
@@ -434,7 +431,7 @@ namespace EOS.Lobby
                 return;
             }
 
-            bool preserveRejoin = _state.AllowAutoRejoin && (_state.HasGameStarted || _state.IsAutoRejoining);
+            bool preserveRejoin = _state.HasGameStarted || _state.IsReconnecting;
             if (preserveRejoin)
             {
                 if (IsInLobby && _state.LocalProductUserId != null)

@@ -49,8 +49,10 @@ MonoBehaviour:
   createLobbyButton: {fileID: 0}
   joinCodeInputField: {fileID: 0}
   joinLobbyButton: {fileID: 0}
+  reconnectButton: {fileID: 0}
   maxLobbyMembers: 4
   allowJoinInProgress: 0
+  useShortJoinCode: 1
   roomCodeText: {fileID: 0}
   copyCodeButton: {fileID: 0}
   memberCountText: {fileID: 0}

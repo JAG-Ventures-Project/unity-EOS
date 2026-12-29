@@ -76,14 +76,14 @@ namespace EOS.API
         bool UseShortJoinCode { get; set; }
 
         /// <summary>
-        /// Gets or sets whether the client should automatically attempt to rejoin a match after an unexpected disconnect.
+        /// Gets whether a manual reconnect attempt is currently in progress.
         /// </summary>
-        bool AllowAutoRejoin { get; set; }
+        bool IsReconnecting { get; }
 
         /// <summary>
-        /// Gets whether an automatic rejoin sequence is currently in progress.
+        /// Gets whether a previous session is available to reconnect to.
         /// </summary>
-        bool IsAutoRejoining { get; }
+        bool HasReconnectSession { get; }
 
         /// <summary>
         /// Gets the local player's EOS <see cref="ProductUserId"/>.
@@ -141,9 +141,9 @@ namespace EOS.API
         event Action<LobbyInviteCallbackData> OnLobbyInviteReceived;
 
         /// <summary>
-        /// Raised when the automatic rejoin state changes. Parameters are <c>(isRejoining, statusMessage)</c>.
+        /// Raised when the manual reconnect state changes. Parameters are <c>(isReconnecting, statusMessage)</c>.
         /// </summary>
-        event Action<bool, string> OnAutoRejoinStateChanged;
+        event Action<bool, string> OnReconnectStateChanged;
 
         /// <summary>
         /// Creates a new EOS lobby with the specified maximum number of members.
@@ -261,8 +261,13 @@ namespace EOS.API
         void CheckAndCleanOrphanLobbyOnLogin(Action onComplete = null);
 
         /// <summary>
-        /// Cancels any active automatic rejoin attempt.
+        /// Attempts to reconnect to the last lobby or match session.
         /// </summary>
-        void CancelAutoRejoin();
+        void TryReconnectToLastSession(Action<bool, string> onComplete = null);
+
+        /// <summary>
+        /// Cancels any active reconnect attempt.
+        /// </summary>
+        void CancelReconnect();
     }
 }

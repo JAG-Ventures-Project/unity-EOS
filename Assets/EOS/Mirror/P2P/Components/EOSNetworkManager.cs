@@ -16,10 +16,6 @@ namespace EOS.P2P
     [DisallowMultipleComponent]
     public class EOSNetworkManager : NetworkManager, INetworkSessionService
     {
-        [Header("Reconnection")]
-        [Tooltip("When enabled, clients who disconnect, crash, or log out mid-match automatically rejoin if the match is still active.")]
-        [SerializeField] private bool autoRejoinMatch = true;
-
         private bool _isVoluntaryDisconnect;
         private Coroutine _switchHostCoroutine;
 
@@ -42,7 +38,6 @@ namespace EOS.P2P
                 return null;
             }
         }
-        bool INetworkSessionService.AutoRejoinMatch => autoRejoinMatch;
         int INetworkSessionService.MaxConnections
         {
             get => maxConnections;
@@ -504,7 +499,6 @@ namespace EOS.P2P
         bool INetworkSessionService.IsClientConnected => false;
         bool INetworkSessionService.IsClientActive => false;
         string INetworkSessionService.CurrentHostAddress => null;
-        bool INetworkSessionService.AutoRejoinMatch => false;
         int INetworkSessionService.MaxConnections { get; set; }
         void INetworkSessionService.StartHost(string targetScene) => StartEosHost(targetScene);
         void INetworkSessionService.StartClient(string hostAddress) => StartEosClient(hostAddress);

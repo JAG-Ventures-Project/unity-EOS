@@ -101,10 +101,9 @@ namespace EOS.Lobby
                 return;
             }
 
-            if (_state.AllowAutoRejoin && !isOwner && wasInMatch && _onOrphanMatchFound != null)
+            if (!isOwner && wasInMatch && _onOrphanMatchFound != null)
             {
                 _state.IsCleaningOrphan = false;
-                Debug.Log($"[LobbyManager] Active match disconnect/crash detected for lobby {orphanLobbyId}. Attempting automatic rejoin...");
                 _onOrphanMatchFound.Invoke(orphanLobbyId, hostAddress, joinCode, onComplete);
                 return;
             }

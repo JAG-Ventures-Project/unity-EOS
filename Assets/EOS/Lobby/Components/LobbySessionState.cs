@@ -23,16 +23,20 @@ namespace EOS.Lobby
         public bool HasGameStarted { get; set; }
         public bool AllowJoinInProgress { get; set; }
         public bool UseShortJoinCode { get; set; } = true;
-        public bool AllowAutoRejoin { get; set; } = true;
         public string CurrentHostAddress { get; set; }
         public ProductUserId LocalProductUserId { get; set; }
 
         public HashSet<string> AllowedRejoiners { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public bool IsAutoRejoining { get; set; }
+        public bool IsReconnecting { get; set; }
         public string PendingRejoinLobbyId { get; set; }
         public string PendingRejoinHostAddress { get; set; }
         public string PendingRejoinJoinCode { get; set; }
+
+        public string LastSessionLobbyId { get; set; }
+        public string LastSessionHostAddress { get; set; }
+        public string LastSessionJoinCode { get; set; }
+        public bool HasLastSession => !string.IsNullOrEmpty(LastSessionLobbyId);
 
         public bool IsInLobby => !string.IsNullOrEmpty(CurrentLobbyId);
 
@@ -46,15 +50,30 @@ namespace EOS.Lobby
             PendingRejoinLobbyId = lobbyId;
             PendingRejoinHostAddress = hostAddress;
             PendingRejoinJoinCode = joinCode;
-            IsAutoRejoining = !string.IsNullOrEmpty(lobbyId);
+            IsReconnecting = !string.IsNullOrEmpty(lobbyId);
         }
 
         public void ClearPendingRejoin()
         {
-            IsAutoRejoining = false;
+            IsReconnecting = false;
             PendingRejoinLobbyId = null;
             PendingRejoinHostAddress = null;
             PendingRejoinJoinCode = null;
+        }
+
+        public void SetLastSession(string lobbyId, string hostAddress, string joinCode)
+        {
+            if (string.IsNullOrEmpty(lobbyId)) return;
+            LastSessionLobbyId = lobbyId;
+            LastSessionHostAddress = hostAddress;
+            LastSessionJoinCode = joinCode;
+        }
+
+        public void ClearLastSession()
+        {
+            LastSessionLobbyId = null;
+            LastSessionHostAddress = null;
+            LastSessionJoinCode = null;
         }
 
         public bool IsRejoinAllowed(string productUserId)

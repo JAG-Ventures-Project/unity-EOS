@@ -220,7 +220,7 @@ namespace EOS.Lobby
                 return;
 
             bool isLocal = data.TargetUserId == listener._state.LocalProductUserId;
-            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyNotificationListener] OnMemberStatusChanged | Target={data.TargetUserId} (isLocal={isLocal}), Status={data.CurrentStatus}, IsOwner={listener._state.IsLobbyOwner}, HasGameStarted={listener._state.HasGameStarted}, IsAutoRejoining={listener._state.IsAutoRejoining}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={UnityEngine.Time.realtimeSinceStartup:F2}s][f={UnityEngine.Time.frameCount}][LobbyNotificationListener] OnMemberStatusChanged | Target={data.TargetUserId} (isLocal={isLocal}), Status={data.CurrentStatus}, IsOwner={listener._state.IsLobbyOwner}, HasGameStarted={listener._state.HasGameStarted}, IsReconnecting={listener._state.IsReconnecting}");
 
             if (data.TargetUserId == listener._state.LocalProductUserId)
             {
@@ -247,7 +247,7 @@ namespace EOS.Lobby
                 case LobbyMemberStatus.Disconnected:
                 case LobbyMemberStatus.Kicked:
                     if (!listener._state.IsLobbyOwner &&
-                        (listener._state.HasGameStarted || listener._state.IsAutoRejoining) &&
+                        (listener._state.HasGameStarted || listener._state.IsReconnecting) &&
                         data.TargetUserId != null &&
                         string.Equals(data.TargetUserId.ToString(), listener._state.CurrentHostAddress, StringComparison.OrdinalIgnoreCase))
                     {

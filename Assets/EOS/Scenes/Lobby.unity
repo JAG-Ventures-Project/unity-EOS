@@ -1576,6 +1576,17 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 2602f23c54592a84ea39605b35e048e2, type: 3}
+--- !u!114 &2528385943413521856 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4883368714599013783, guid: 2602f23c54592a84ea39605b35e048e2, type: 3}
+  m_PrefabInstance: {fileID: 2528385943413521855}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Button
 --- !u!1001 &5366070713162677957
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1658,10 +1669,6 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 1114187495}
     - target: {fileID: 4324081056830046311, guid: d077b1ce3a56e25408345d763703f75e, type: 3}
-      propertyPath: allowAutoRejoin
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 4324081056830046311, guid: d077b1ce3a56e25408345d763703f75e, type: 3}
       propertyPath: joinLobbyButton
       value: 
       objectReference: {fileID: 276464490}
@@ -1670,6 +1677,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 1588868353}
     - target: {fileID: 4324081056830046311, guid: d077b1ce3a56e25408345d763703f75e, type: 3}
+      propertyPath: reconnectButton
+      value: 
+      objectReference: {fileID: 2528385943413521856}
+    - target: {fileID: 4324081056830046311, guid: d077b1ce3a56e25408345d763703f75e, type: 3}
       propertyPath: startGameButton
       value: 
       objectReference: {fileID: 709491620}
@@ -1677,10 +1688,6 @@ PrefabInstance:
       propertyPath: leaveLobbyButton
       value: 
       objectReference: {fileID: 1486134009}
-    - target: {fileID: 4324081056830046311, guid: d077b1ce3a56e25408345d763703f75e, type: 3}
-      propertyPath: useShortJoinCode
-      value: 1
-      objectReference: {fileID: 0}
     - target: {fileID: 4324081056830046311, guid: d077b1ce3a56e25408345d763703f75e, type: 3}
       propertyPath: createLobbyButton
       value: 
@@ -1849,7 +1856,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1468130293184795113, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: m_fontSize
-      value: 14.3
+      value: 13
       objectReference: {fileID: 0}
     - target: {fileID: 1738070472219074567, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: scrollViewContainer
@@ -1857,7 +1864,7 @@ PrefabInstance:
       objectReference: {fileID: 8578772524323695325}
     - target: {fileID: 2046734617210214312, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: -1.7175751
+      value: -1.7175713
       objectReference: {fileID: 0}
     - target: {fileID: 2350070778684661453, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: m_SizeDelta.y
@@ -1885,7 +1892,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4145742737862198181, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: -1.7175751
+      value: -1.7175713
       objectReference: {fileID: 0}
     - target: {fileID: 4514657021695638811, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: m_Value
@@ -1918,6 +1925,10 @@ PrefabInstance:
     - target: {fileID: 7215698164720505256, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: m_Name
       value: Friends Overlay Canvas
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215698164720505256, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
+      propertyPath: m_IsActive
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7398240604156185197, guid: 821c9f053d9bf594ca137a5cda115060, type: 3}
       propertyPath: m_AnchorMax.x

@@ -12,7 +12,6 @@ namespace EOS.Core
         public bool IsClientConnected => false;
         public bool IsClientActive => false;
         public string CurrentHostAddress => null;
-        public bool AutoRejoinMatch => false;
         public int MaxConnections { get; set; }
 
         public event Action OnUnexpectedClientDisconnect

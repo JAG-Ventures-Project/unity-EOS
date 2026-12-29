@@ -22,6 +22,7 @@ namespace EOS.Lobby
         [SerializeField] private Button createLobbyButton;
         [SerializeField] private TMP_InputField joinCodeInputField;
         [SerializeField] private Button joinLobbyButton;
+        [SerializeField] private Button reconnectButton;
         [SerializeField] private uint maxLobbyMembers = 4;
         [SerializeField] private bool allowJoinInProgress = false;
         [SerializeField] private bool useShortJoinCode = true;
@@ -81,10 +82,14 @@ namespace EOS.Lobby
 
             _actionButtonText = startGameButton.GetComponentInChildren<TextMeshProUGUI>();
             SetPanelState(isInLobby: _lobby.IsInLobby);
-            SetMenuButtonsInteractable(false);
+            SetMenuButtonsInteractable(!_lobby.IsInLobby);
 
             createLobbyButton.onClick.AddListener(OnCreateLobbyButtonClicked);
             joinLobbyButton.onClick.AddListener(OnJoinLobbyButtonClicked);
+            if (reconnectButton != null)
+            {
+                reconnectButton.onClick.AddListener(OnReconnectButtonClicked);
+            }
             copyCodeButton.onClick.AddListener(OnCopyCodeButtonClicked);
             leaveLobbyButton.onClick.AddListener(OnLeaveLobbyButtonClicked);
             startGameButton.onClick.AddListener(OnActionButtonClicked);
@@ -98,7 +103,7 @@ namespace EOS.Lobby
             _lobby.OnGameStarted += HandleOnGameStarted;
             _lobby.OnReadyStatusChanged += HandleOnReadyStatusChanged;
             _lobby.OnLobbyUpdated += HandleOnLobbyUpdated;
-            _lobby.OnAutoRejoinStateChanged += HandleAutoRejoinStateChanged;
+            _lobby.OnReconnectStateChanged += HandleReconnectStateChanged;
         }
 
         private void Start()
@@ -119,7 +124,7 @@ namespace EOS.Lobby
             _lobby.AllowJoinInProgress = allowJoinInProgress;
             _lobby.UseShortJoinCode = useShortJoinCode;
 
-            if (_lobby.IsAutoRejoining)
+            if (_lobby.IsReconnecting)
             {
                 SetPanelState(isInLobby: false);
                 SetMenuButtonsInteractable(false);
@@ -129,8 +134,8 @@ namespace EOS.Lobby
                 if (_lobby.HasGameStarted && !_lobby.IsLobbyOwner)
                 {
                     SetPanelState(isInLobby: false);
-                    SetMenuButtonsInteractable(false);
                     _lobby.HandleNetworkDisconnect();
+                    SetMenuButtonsInteractable(true);
                 }
                 else
                 {
@@ -141,14 +146,14 @@ namespace EOS.Lobby
             {
                 joinCodeInputField.text = string.Empty;
                 SetPanelState(isInLobby: false);
-                SetMenuButtonsInteractable(false);
+                SetMenuButtonsInteractable(true);
                 _lobby.CheckAndCleanOrphanLobbyOnLogin(HandleOrphanCleanupComplete);
             }
         }
 
         private void HandleOrphanCleanupComplete()
         {
-            SetMenuButtonsInteractable(!_lobby.IsAutoRejoining && !_lobby.IsInLobby);
+            SetMenuButtonsInteractable(!_lobby.IsReconnecting && !_lobby.IsInLobby);
         }
 
         private void RestoreInLobbyUI()
@@ -184,7 +189,7 @@ namespace EOS.Lobby
             _lobby.OnGameStarted -= HandleOnGameStarted;
             _lobby.OnReadyStatusChanged -= HandleOnReadyStatusChanged;
             _lobby.OnLobbyUpdated -= HandleOnLobbyUpdated;
-            _lobby.OnAutoRejoinStateChanged -= HandleAutoRejoinStateChanged;
+            _lobby.OnReconnectStateChanged -= HandleReconnectStateChanged;
 
             for (int i = 0; i < _cardPool.Count; i++)
             {
@@ -200,6 +205,19 @@ namespace EOS.Lobby
             _lobby.AllowJoinInProgress = allowJoinInProgress;
             _lobby.UseShortJoinCode = useShortJoinCode;
             _lobby.CreateLobby(maxLobbyMembers);
+        }
+
+        private void OnReconnectButtonClicked()
+        {
+            if (!_lobby.HasReconnectSession)
+            {
+                NotificationManager.Show("No previous session to reconnect to.", NotificationType.Warning);
+                UpdateReconnectButtonState(true);
+                return;
+            }
+
+            SetMenuButtonsInteractable(false);
+            _lobby.TryReconnectToLastSession();
         }
 
         private void OnJoinLobbyButtonClicked()
@@ -318,7 +336,7 @@ namespace EOS.Lobby
 
         private void HandleOnLobbyJoined(string hostAddress)
         {
-            if (_lobby.IsAutoRejoining)
+            if (_lobby.IsReconnecting)
             {
                 return;
             }
@@ -391,9 +409,9 @@ namespace EOS.Lobby
 
         private void HandleUnexpectedClientDisconnect()
         {
-            global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleUnexpectedClientDisconnect | IsAutoRejoining={_lobby.IsAutoRejoining}, IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}");
+            global::EOS.Core.EOSSDKManager.LogConnectionWarning($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleUnexpectedClientDisconnect | IsReconnecting={_lobby.IsReconnecting}, IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}");
 
-            if (_lobby.IsAutoRejoining)
+            if (_lobby.IsReconnecting)
             {
                 return;
             }
@@ -411,11 +429,11 @@ namespace EOS.Lobby
             NotificationManager.Show("Disconnected from server.", NotificationType.Warning);
         }
 
-        private void HandleAutoRejoinStateChanged(bool isRejoining, string message)
+        private void HandleReconnectStateChanged(bool isReconnecting, string message)
         {
-            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleAutoRejoinStateChanged | isRejoining={isRejoining}, msg='{message}', IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}, IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
+            global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleReconnectStateChanged | isReconnecting={isReconnecting}, msg='{message}', IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}, IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}");
 
-            if (isRejoining)
+            if (isReconnecting)
             {
                 SetPanelState(isInLobby: false);
                 SetMenuButtonsInteractable(false);
@@ -458,6 +476,15 @@ namespace EOS.Lobby
             createLobbyButton.interactable = interactable;
             joinLobbyButton.interactable = interactable;
             joinCodeInputField.interactable = interactable;
+            UpdateReconnectButtonState(interactable);
+        }
+
+        private void UpdateReconnectButtonState(bool menuInteractable)
+        {
+            if (reconnectButton == null) return;
+            bool hasSession = _lobby != null && _lobby.HasReconnectSession;
+            reconnectButton.gameObject.SetActive(hasSession);
+            reconnectButton.interactable = menuInteractable && hasSession;
         }
 
         private void SetLobbyButtonsInteractable(bool interactable)
