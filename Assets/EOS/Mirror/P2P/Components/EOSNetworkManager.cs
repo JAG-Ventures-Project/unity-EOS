@@ -76,6 +76,7 @@ namespace EOS.P2P
             if (singleton != this)
             {
                 DestroyImmediate(this);
+                return;
             }
 
             TryGetComponent(out _eosTransport);
@@ -251,10 +252,10 @@ namespace EOS.P2P
                 _eosTransport.Shutdown();
             }
 
-                if (!NetworkServer.active && !NetworkClient.active && !NetworkClient.isConnected)
-                {
-                    _isVoluntaryDisconnect = false;
-                }
+            if (!NetworkServer.active && !NetworkClient.active && !NetworkClient.isConnected)
+            {
+                _isVoluntaryDisconnect = false;
+            }
 
             if (!string.IsNullOrEmpty(offlineScene))
             {
