@@ -1,4 +1,5 @@
 using System;
+using EOS.Lobby;
 using UnityEngine;
 
 namespace EOS.Friends
@@ -56,11 +57,12 @@ namespace EOS.Friends
         private static bool IsFriendsTabActionAvailable(FriendActionType action, FriendModel friend, IFriendsService friendsService)
         {
             bool inSameSession = friendsService.IsPlayerInSameLobbyOrGame(friend);
+            bool allowJoinInProgress = !FriendsManager.UseLobbySystem || (LobbyManager.Instance != null && LobbyManager.Instance.AllowJoinInProgress);
 
             return action switch
             {
                 FriendActionType.Invite => !inSameSession && friend.Presence != FriendPresenceState.Offline,
-                FriendActionType.Join => !inSameSession && (friend.Presence == FriendPresenceState.InMatch || friend.Presence == FriendPresenceState.InLobby),
+                FriendActionType.Join => !inSameSession && (friend.Presence == FriendPresenceState.InLobby || (friend.Presence == FriendPresenceState.InMatch && allowJoinInProgress)),
                 FriendActionType.Remove => friend.Status == FriendRelationStatus.CrossPlay,
                 FriendActionType.Block => true,
                 _ => false
