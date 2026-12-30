@@ -86,6 +86,11 @@ namespace EOS.API
         bool HasReconnectSession { get; }
 
         /// <summary>
+        /// Gets the lobby ID of the previous session available for reconnection, or <c>null</c> if none.
+        /// </summary>
+        string ReconnectLobbyId { get; }
+
+        /// <summary>
         /// Gets the local player's EOS <see cref="ProductUserId"/>.
         /// </summary>
         ProductUserId LocalProductUserId { get; }

@@ -61,6 +61,7 @@ namespace EOS.Lobby
 
             if (menuPanel == null) Debug.LogWarning("[LobbyUIManager] menuPanel is null! Please assign in inspector.", this);
             if (inLobbyPanel == null) Debug.LogWarning("[LobbyUIManager] inLobbyPanel is null! Please assign in inspector.", this);
+            if (reconnectButton == null) Debug.LogWarning("[LobbyUIManager] reconnectButton is null! Please assign in inspector.", this);
             if (createLobbyButton == null) Debug.LogWarning("[LobbyUIManager] createLobbyButton is null! Please assign in inspector.", this);
             if (joinCodeInputField == null) Debug.LogWarning("[LobbyUIManager] joinCodeInputField is null! Please assign in inspector.", this);
             if (joinLobbyButton == null) Debug.LogWarning("[LobbyUIManager] joinLobbyButton is null! Please assign in inspector.", this);
@@ -305,10 +306,10 @@ namespace EOS.Lobby
         {
             global::EOS.Core.EOSSDKManager.LogConnection($"[CONN-TRACE][t={Time.realtimeSinceStartup:F2}s][f={Time.frameCount}][LobbyUIManager] HandleOnGameStarted | host='{hostAddress}', IsClientActive={NetworkService.Current.IsClientActive}, IsClientConnected={NetworkService.Current.IsClientConnected}, IsServerActive={NetworkService.Current.IsServerActive}, IsInLobby={_lobby.IsInLobby}, HasGameStarted={_lobby.HasGameStarted}");
 
-                if (NetworkService.Current.IsClientConnected)
-                {
-                    return;
-                }
+            if (NetworkService.Current.IsClientConnected)
+            {
+                return;
+            }
 
             if (string.IsNullOrEmpty(hostAddress))
             {
