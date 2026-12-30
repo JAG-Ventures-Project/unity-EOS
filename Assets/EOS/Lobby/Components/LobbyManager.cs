@@ -309,10 +309,7 @@ namespace EOS.Lobby
 
         public void LeaveLobby(Action<bool> onComplete = null)
         {
-            if (_state.IsInLobby && !_state.IsLobbyOwner)
-            {
-                _state.SetLastSession(_state.CurrentLobbyId, _state.CurrentHostAddress, _state.CurrentJoinCode);
-            }
+            _state.ClearLastSession();
             _rejoin.CancelReconnect(clearPreferences: true, leaveOrphanLobby: false);
             _sessions.LeaveLobby(onComplete);
         }
