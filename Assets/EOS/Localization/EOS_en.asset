@@ -222,6 +222,30 @@ MonoBehaviour:
     m_Localized: '{0} invited you to play'
     m_Metadata:
       m_Items: []
+  - m_Id: 1052
+    m_Localized: FRIENDS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1053
+    m_Localized: NOTIFICATIONS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1054
+    m_Localized: ADD FRIEND
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1055
+    m_Localized: BLOCKED
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1056
+    m_Localized: PLATFORM
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1057
+    m_Localized: CROSS-PLAY
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

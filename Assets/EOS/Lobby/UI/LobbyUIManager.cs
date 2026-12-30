@@ -483,8 +483,14 @@ namespace EOS.Lobby
         {
             if (reconnectButton == null) return;
             bool hasSession = _lobby != null && _lobby.HasReconnectSession;
+            bool wasVisible = reconnectButton.gameObject.activeSelf;
             reconnectButton.gameObject.SetActive(hasSession);
             reconnectButton.interactable = menuInteractable && hasSession;
+
+            if (hasSession && !wasVisible)
+            {
+                Debug.Log($"[LobbyUIManager] Reconnect button shown for LobbyId='{_lobby.ReconnectLobbyId}'");
+            }
         }
 
         private void SetLobbyButtonsInteractable(bool interactable)

@@ -58,6 +58,12 @@ namespace EOS.Core
             [EOSLocKeys.StatusInMatch] = "In Match",
             [EOSLocKeys.StatusOffline] = "Offline",
             [EOSLocKeys.Copied] = "Copied!",
+            [EOSLocKeys.TabFriends] = "FRIENDS",
+            [EOSLocKeys.TabNotifications] = "NOTIFICATIONS",
+            [EOSLocKeys.TabAddFriend] = "ADD FRIEND",
+            [EOSLocKeys.TabBlocked] = "BLOCKED",
+            [EOSLocKeys.FilterPlatform] = "PLATFORM",
+            [EOSLocKeys.FilterCrossPlay] = "CROSS-PLAY",
 
             [EOSLocKeys.NotifTitleFriendRequest] = "Friend Request",
             [EOSLocKeys.NotifTitleJoinRequest] = "Join Request",

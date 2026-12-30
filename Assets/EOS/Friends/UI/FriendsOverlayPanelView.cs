@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using EOS.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -311,6 +312,30 @@ namespace EOS.Friends
         private void HandleCrossPlaySubTabToggled(bool isOn) { if (isOn) OnFilterClicked?.Invoke(FriendsFilterType.CrossPlay); }
         private void HandleOpenClicked() => OnOpenClicked?.Invoke();
         private void HandleCloseClicked() => OnCloseClicked?.Invoke();
+
+        public void RefreshLocalizedLabels()
+        {
+            SetToggleLabel(_friendsTab, EOSLocalization.Get(EOSLocKeys.TabFriends));
+            SetToggleLabel(_notificationsTab, EOSLocalization.Get(EOSLocKeys.TabNotifications), _notificationBadgeText);
+            SetToggleLabel(_addFriendTab, EOSLocalization.Get(EOSLocKeys.TabAddFriend));
+            SetToggleLabel(_blockedTab, EOSLocalization.Get(EOSLocKeys.TabBlocked));
+            SetToggleLabel(_platformSubTab, EOSLocalization.Get(EOSLocKeys.FilterPlatform));
+            SetToggleLabel(_crossPlaySubTab, EOSLocalization.Get(EOSLocKeys.FilterCrossPlay));
+        }
+
+        private static void SetToggleLabel(Toggle toggle, string text, TMP_Text exclude = null)
+        {
+            if (toggle == null) return;
+            TMP_Text[] labels = toggle.GetComponentsInChildren<TMP_Text>(true);
+            for (int i = 0; i < labels.Length; i++)
+            {
+                if (labels[i] != null && labels[i] != exclude)
+                {
+                    labels[i].text = text;
+                    return;
+                }
+            }
+        }
 
         public void Dispose()
         {

@@ -29,6 +29,7 @@ namespace EOS.Lobby
         private readonly Action<Action<bool>, bool, string> _completeBoolOperation;
         private Action<string, string, string, Action> _onOrphanMatchFound;
         private readonly Queue<(ProductUserId TargetUserId, Action<bool, string> OnComplete)> _pendingWhitelistInvites = new();
+        private bool _isLeavingLobby;
 
         public LobbySessionService(
             LobbyInterface lobbyHandle,
@@ -524,6 +525,12 @@ namespace EOS.Lobby
 
         public void LeaveLobby(Action<bool> onComplete = null, bool notifyLeft = true)
         {
+            if (_isLeavingLobby)
+            {
+                onComplete?.Invoke(true);
+                return;
+            }
+
             if (!_state.IsInLobby)
             {
                 if (!notifyLeft) ResetState();
@@ -531,6 +538,7 @@ namespace EOS.Lobby
                 return;
             }
 
+            _isLeavingLobby = true;
             if (_state.IsLobbyOwner)
             {
                 var destroyOptions = new DestroyLobbyOptions { LobbyId = _state.CurrentLobbyId, LocalUserId = _state.LocalProductUserId };
@@ -603,6 +611,7 @@ namespace EOS.Lobby
 
         private void CompleteLeaveOrDestroy(Action<bool> onComplete, bool notifyLeft, Result resultCode, string operation)
         {
+            _isLeavingLobby = false;
             if (notifyLeft)
             {
                 ResetStateAndNotifyLeft();
@@ -618,6 +627,7 @@ namespace EOS.Lobby
 
         public void ResetState()
         {
+            _isLeavingLobby = false;
             _pendingWhitelistInvites.Clear();
             LobbyPreferences.ClearInLobby(_state.LocalProductUserId);
             _notifications.UnsubscribeFromSessionNotifications();

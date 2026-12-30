@@ -204,7 +204,8 @@ namespace EOS.Friends
         {
             if (Instance != this) return;
             SubscribeServices();
-            EOSLocalization.OnLanguageChanged += RefreshBadgeAndVisibleList;
+            EOSLocalization.OnLanguageChanged += HandleLanguageChanged;
+            _panelView?.RefreshLocalizedLabels();
         }
 
         private void OnRectTransformDimensionsChange()
@@ -243,9 +244,15 @@ namespace EOS.Friends
         {
             if (Instance != this) return;
 
-            EOSLocalization.OnLanguageChanged -= RefreshBadgeAndVisibleList;
+            EOSLocalization.OnLanguageChanged -= HandleLanguageChanged;
             UnsubscribeServices();
             _friendsListView.ClearSelection();
+        }
+
+        private void HandleLanguageChanged()
+        {
+            _panelView?.RefreshLocalizedLabels();
+            RefreshBadgeAndVisibleList();
         }
 
         private void OnDestroy()

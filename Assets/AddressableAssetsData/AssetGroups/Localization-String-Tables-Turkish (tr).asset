@@ -16,10 +16,11 @@ MonoBehaviour:
   m_GUID: 5003e2fd57dd0494e89cabf6121e2d5a
   m_SerializeEntries:
   - m_GUID: 6271e79086f281e4d9c6877654c43969
-    m_Address: EOS_tr
+    m_Address: EOS_tr-TR
     m_ReadOnly: 1
     m_SerializedLabels:
-    - Locale-tr
+    - Locale-tr-TR
+    - Preload
     FlaggedDuringContentUpdateRestriction: 0
   m_ReadOnly: 1
   m_Settings: {fileID: 11400000, guid: 786547edf25799f47b37577201b15254, type: 2}

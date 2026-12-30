@@ -21,6 +21,7 @@ namespace EOS.Lobby
         bool UseShortJoinCode { get; set; }
         bool IsReconnecting { get; }
         bool HasReconnectSession { get; }
+        string ReconnectLobbyId { get; }
         ProductUserId LocalProductUserId { get; }
         bool IsLocalReady { get; }
         event Action<string> OnLobbyCreated;

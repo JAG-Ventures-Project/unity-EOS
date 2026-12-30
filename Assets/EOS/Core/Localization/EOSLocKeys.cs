@@ -58,6 +58,12 @@ namespace EOS.Core
         public const string StatusInMatch = "eos.ui.status_in_match";
         public const string StatusOffline = "eos.ui.status_offline";
         public const string Copied = "eos.ui.copied";
+        public const string TabFriends = "eos.ui.tab_friends";
+        public const string TabNotifications = "eos.ui.tab_notifications";
+        public const string TabAddFriend = "eos.ui.tab_add_friend";
+        public const string TabBlocked = "eos.ui.tab_blocked";
+        public const string FilterPlatform = "eos.ui.filter_platform";
+        public const string FilterCrossPlay = "eos.ui.filter_crossplay";
 
         // Toast Notifications
         public const string NotifTitleFriendRequest = "eos.notif.title_friend_request";

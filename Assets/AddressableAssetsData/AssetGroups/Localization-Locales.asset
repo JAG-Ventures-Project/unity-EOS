@@ -16,7 +16,7 @@ MonoBehaviour:
   m_GUID: 56d572c1826a73645861238996efc26b
   m_SerializeEntries:
   - m_GUID: 8dc6fa170cfd71c49a6b11fc9a4f148a
-    m_Address: Turkish (tr)
+    m_Address: Turkish (Turkey) (tr-TR)
     m_ReadOnly: 1
     m_SerializedLabels:
     - Locale

@@ -65,6 +65,7 @@ namespace EOS.Lobby
         }
         public bool IsReconnecting => _state.IsReconnecting;
         public bool HasReconnectSession => _rejoin.HasReconnectSession;
+        public string ReconnectLobbyId => _rejoin.ReconnectLobbyId;
         public ProductUserId LocalProductUserId => _state.LocalProductUserId;
         public string CurrentHostAddress => _state.EffectiveHostAddress;
         public bool IsLocalReady => _attributes.IsMemberReady(_state.LocalProductUserId);
@@ -234,6 +235,7 @@ namespace EOS.Lobby
             }
 
             _rejoin.CancelReconnect(clearPreferences: !preserveRejoin, leaveOrphanLobby: false);
+            _state.ClearLastSession();
             _pendingLogoutCallback = onComplete;
             _sessions.LeaveLobby(HandleLogoutLeaveCompleted, notifyLeft: false);
         }

@@ -222,6 +222,30 @@ MonoBehaviour:
     m_Localized: "{0} seni oyuna davet etti"
     m_Metadata:
       m_Items: []
+  - m_Id: 1052
+    m_Localized: "ARKADA\u015ELAR"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1053
+    m_Localized: "B\u0130LD\u0130R\u0130MLER"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1054
+    m_Localized: "ARKADA\u015E EKLE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1055
+    m_Localized: "ENGELLENENLER"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1056
+    m_Localized: PLATFORM
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1057
+    m_Localized: "\xC7APRAZ OYUN"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

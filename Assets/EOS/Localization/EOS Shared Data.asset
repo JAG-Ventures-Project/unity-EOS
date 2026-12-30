@@ -219,6 +219,30 @@ MonoBehaviour:
     m_Key: eos.notif.msg_game_invite
     m_Metadata:
       m_Items: []
+  - m_Id: 1052
+    m_Key: eos.ui.tab_friends
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1053
+    m_Key: eos.ui.tab_notifications
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1054
+    m_Key: eos.ui.tab_add_friend
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1055
+    m_Key: eos.ui.tab_blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1056
+    m_Key: eos.ui.filter_platform
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1057
+    m_Key: eos.ui.filter_crossplay
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
