@@ -80,8 +80,10 @@ namespace EOS.Friends
 
             if (currentPresence != _lastLocalPresence)
             {
+                FriendPresenceState prevPresence = _lastLocalPresence;
                 _lastLocalPresence = currentPresence;
                 _onlineHeartbeatTimer = 0f;
+                EOSSDKManager.LogConnection($"[FRIENDS-TRACE][{TraceTimestamp}] LocalPresenceChanged | Player='{LocalDisplayName}' ({prevPresence} -> {currentPresence}) -> pinging active friends");
                 PingActiveFriends(allFriends, useLobbySystem, activeLobby);
                 return false;
             }
@@ -108,6 +110,7 @@ namespace EOS.Friends
             if (string.IsNullOrEmpty(targetPuid) || _friendsStore.IsBlocked(targetPuid)) return;
 
             FriendSignal ping = BuildPresenceSignal(FriendSignalType.PresencePing, targetPuid, useLobbySystem, activeLobby);
+            EOSSDKManager.LogConnection($"[FRIENDS-TRACE][{TraceTimestamp}] SEND PresencePing | Sender='{LocalDisplayName}' -> Receiver='{ResolvePeerName(targetPuid)}' | localState={(FriendPresenceState)ping.presenceState}");
             _signalChannel?.Send(targetPuid, ping);
         }
 
@@ -158,6 +161,7 @@ namespace EOS.Friends
             // keep their presence intact and allow quick re-probe instead of marking them Offline for 18s.
             if (NetworkService.Current.IsPlayerInSession(peerPuid))
             {
+                EOSSDKManager.LogConnectionWarning($"[FRIENDS-TRACE][{TraceTimestamp}] PeerDisconnected (kept online - still in Mirror session) | Peer='{ResolvePeerName(peerPuid)}' | Local='{LocalDisplayName}'");
                 _probeCooldownUntil[peerPuid] = Time.unscaledTime + 2f;
                 return false;
             }
@@ -168,6 +172,7 @@ namespace EOS.Friends
             hadState |= _peerHostAddress.Remove(peerPuid);
             _syncedDisplayNamePuids.Remove(peerPuid);
             _probeCooldownUntil[peerPuid] = Time.unscaledTime + DisconnectProbeCooldownSeconds;
+            EOSSDKManager.LogConnectionWarning($"[FRIENDS-TRACE][{TraceTimestamp}] PeerDisconnected -> Offline | Peer='{ResolvePeerName(peerPuid)}' | Local='{LocalDisplayName}' | hadState={hadState}, cooldown={DisconnectProbeCooldownSeconds}s");
             return hadState;
         }
 
@@ -191,21 +196,27 @@ namespace EOS.Friends
                 if (string.IsNullOrEmpty(targetPuid) || !IsPeerFresh(targetPuid) || _friendsStore.IsBlocked(targetPuid)) continue;
 
                 offlineSignal.targetPuid = targetPuid;
+                EOSSDKManager.LogConnection($"[FRIENDS-TRACE][{TraceTimestamp}] SEND BroadcastOffline | Sender='{LocalDisplayName}' -> Receiver='{ResolvePeerName(targetPuid)}'");
                 _signalChannel.Send(targetPuid, offlineSignal);
             }
         }
 
         public bool HandlePresencePing(string senderPuid, FriendSignal signal, bool useLobbySystem, ILobby activeLobby)
         {
+            FriendPresenceState prevState = _peerPresence.TryGetValue(senderPuid, out FriendPresenceState existing) ? existing : FriendPresenceState.Offline;
             bool changed = RecordPeerPresence(senderPuid, signal);
             FriendSignal pong = BuildPresenceSignal(FriendSignalType.PresencePong, senderPuid, useLobbySystem, activeLobby);
+            EOSSDKManager.LogConnection($"[FRIENDS-TRACE][{TraceTimestamp}] RECV PresencePing -> SEND PresencePong | Sender='{ResolvePeerName(senderPuid, signal.senderName)}' -> Receiver='{LocalDisplayName}' | peerState={prevState}->{(FriendPresenceState)signal.presenceState}, changed={changed} | replyState={(FriendPresenceState)pong.presenceState}");
             _signalChannel?.Send(senderPuid, pong);
             return changed;
         }
 
         public bool HandlePresencePong(string senderPuid, FriendSignal signal)
         {
-            return RecordPeerPresence(senderPuid, signal);
+            FriendPresenceState prevState = _peerPresence.TryGetValue(senderPuid, out FriendPresenceState existing) ? existing : FriendPresenceState.Offline;
+            bool changed = RecordPeerPresence(senderPuid, signal);
+            EOSSDKManager.LogConnection($"[FRIENDS-TRACE][{TraceTimestamp}] RECV PresencePong | Sender='{ResolvePeerName(senderPuid, signal.senderName)}' -> Receiver='{LocalDisplayName}' | peerState={prevState}->{(FriendPresenceState)signal.presenceState}, changed={changed}");
+            return changed;
         }
 
         public void UpdateLobbyPresenceInPlace(List<FriendModel> allFriends, bool useLobbySystem, ILobby activeLobby)
@@ -429,6 +440,7 @@ namespace EOS.Friends
             for (int i = 0; i < _expiredPeersBuffer.Count; i++)
             {
                 string puid = _expiredPeersBuffer[i];
+                EOSSDKManager.LogConnectionWarning($"[FRIENDS-TRACE][{TraceTimestamp}] PeerTimeout ({PeerOnlineTimeoutSeconds}s) -> Offline | Peer='{ResolvePeerName(puid)}' | Local='{LocalDisplayName}'");
                 _onlinePuids.Remove(puid);
                 _peerPresence.Remove(puid);
                 _peerLobbyId.Remove(puid);
@@ -439,6 +451,36 @@ namespace EOS.Friends
             }
 
             return true;
+        }
+
+        private static string TraceTimestamp => DateTime.Now.ToString("HH:mm:ss.fff");
+        private static string LocalDisplayName => EOSSDKManager.LocalDisplayName ?? "Player";
+
+        private string ResolvePeerName(string puid, string fallbackName = null)
+        {
+            if (!string.IsNullOrWhiteSpace(fallbackName) && !string.Equals(fallbackName, "Player", StringComparison.OrdinalIgnoreCase))
+            {
+                return fallbackName;
+            }
+
+            if (!string.IsNullOrEmpty(puid) && _friendsStore.TryGetFriend(puid, out CrossPlayFriendEntry entry) && !string.IsNullOrWhiteSpace(entry.displayName))
+            {
+                return entry.displayName;
+            }
+
+            if (FriendsManager.HasInstance)
+            {
+                var friends = FriendsManager.Instance.AllFriends;
+                for (int i = 0; i < friends.Count; i++)
+                {
+                    if (string.Equals(friends[i].ProductUserId, puid, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(friends[i].DisplayName))
+                    {
+                        return friends[i].DisplayName;
+                    }
+                }
+            }
+
+            return string.IsNullOrEmpty(puid) ? "Unknown" : puid;
         }
 
         private FriendSignal BuildPresenceSignal(FriendSignalType type, string targetPuid, bool useLobbySystem, ILobby activeLobby)

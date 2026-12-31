@@ -245,6 +245,7 @@ namespace EOS.Friends
                 !_establishedPeers.Contains(targetProductUserId) &&
                 _pendingHandshakes.ContainsKey(targetProductUserId))
             {
+                EOSSDKManager.LogConnection($"[FRIENDS-TRACE][{DateTime.Now:HH:mm:ss.fff}] SKIP {signal.type} (handshake pending) | Sender='{EOSSDKManager.LocalDisplayName ?? "Player"}' -> Receiver='{ResolvePeerName(targetProductUserId)}'");
                 return;
             }
 
@@ -264,17 +265,37 @@ namespace EOS.Friends
                 Result result = _p2p.SendPacket(ref options);
                 if (result != Result.Success)
                 {
-                    Debug.LogWarning($"[EOSFriendSignalChannel] SendPacket failed: {result}");
+                    EOSSDKManager.LogConnectionWarning($"[FRIENDS-TRACE][{DateTime.Now:HH:mm:ss.fff}] SendPacket FAILED ({result}) | Type={signal.type} | Sender='{EOSSDKManager.LocalDisplayName ?? "Player"}' -> Receiver='{ResolvePeerName(targetProductUserId)}'");
                 }
                 else if (!_establishedPeers.Contains(targetProductUserId) && !_pendingHandshakes.ContainsKey(targetProductUserId))
                 {
-                    _pendingHandshakes[targetProductUserId] = Time.unscaledTime + GetHandshakeTimeout(targetProductUserId);
+                    float timeout = GetHandshakeTimeout(targetProductUserId);
+                    _pendingHandshakes[targetProductUserId] = Time.unscaledTime + timeout;
+                    EOSSDKManager.LogConnection($"[FRIENDS-TRACE][{DateTime.Now:HH:mm:ss.fff}] Handshake STARTED (timeout={timeout:F1}s) | Type={signal.type} | Sender='{EOSSDKManager.LocalDisplayName ?? "Player"}' -> Receiver='{ResolvePeerName(targetProductUserId)}'");
                 }
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[EOSFriendSignalChannel] Exception in Send: {ex.Message}");
             }
+        }
+
+        private static string ResolvePeerName(string puid)
+        {
+            if (string.IsNullOrEmpty(puid)) return "Unknown";
+            if (FriendsManager.HasInstance)
+            {
+                var friends = FriendsManager.Instance.AllFriends;
+                for (int i = 0; i < friends.Count; i++)
+                {
+                    if (string.Equals(friends[i].ProductUserId, puid, StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrWhiteSpace(friends[i].DisplayName))
+                    {
+                        return friends[i].DisplayName;
+                    }
+                }
+            }
+            return puid;
         }
 
         public void ClosePeer(string targetProductUserId)
